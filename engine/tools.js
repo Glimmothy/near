@@ -93,10 +93,11 @@ async function applyFortnite(profile, custom) {
   const file = FN_INI();
   if (!fs.existsSync(file)) throw new Error('Fortnite settings file not found. Start Fortnite once first.');
   if (await fortniteRunning()) throw new Error('Close Fortnite first, it rewrites the file when it exits.');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  fs.copyFileSync(file, file + '.near-' + stamp);
   let text = readIni(file);
   const vals = profileValues(profile, custom);
+  if (FN_SETTINGS.every(s => getIni(text, s.sec, s.key) === vals[s.key])) return scanFortnite(); // already applied: another backup would bury the original
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  fs.copyFileSync(file, file + '.near-' + stamp);
   try { fs.chmodSync(file, 0o666); } catch {}
   for (const s of FN_SETTINGS) text = setIni(text, s.sec, s.key, vals[s.key]);
   fs.writeFileSync(file, text, 'utf8');
@@ -229,10 +230,11 @@ async function optimiseConnection() {
 }
 
 // ---------------- Background apps ----------------
+// Steam's and Epic's helper processes are left out on purpose: without them the launcher can't start games.
 // Background apps people often close before playing. Only the ones that are running are shown, and only ticked ones are closed.
 const HEAVY = { 'chrome.exe': 'Google Chrome', 'msedge.exe': 'Microsoft Edge', 'firefox.exe': 'Firefox', 'opera.exe': 'Opera', 'brave.exe': 'Brave',
-  'Spotify.exe': 'Spotify', 'Discord.exe': 'Discord', 'Teams.exe': 'Microsoft Teams', 'ms-teams.exe': 'Microsoft Teams', 'OneDrive.exe': 'OneDrive', 'steamwebhelper.exe': 'Steam (browser)',
-  'EpicWebHelper.exe': 'Epic web helper', 'Adobe Desktop Service.exe': 'Adobe Creative Cloud', 'Dropbox.exe': 'Dropbox', 'Skype.exe': 'Skype', 'obs64.exe': 'OBS Studio', 'Medal.exe': 'Medal' };
+  'Spotify.exe': 'Spotify', 'Discord.exe': 'Discord', 'Teams.exe': 'Microsoft Teams', 'ms-teams.exe': 'Microsoft Teams', 'OneDrive.exe': 'OneDrive',
+  'Adobe Desktop Service.exe': 'Adobe Creative Cloud', 'Dropbox.exe': 'Dropbox', 'Skype.exe': 'Skype', 'obs64.exe': 'OBS Studio', 'Medal.exe': 'Medal' };
 async function runningApps() {
   if (!isWin) return [];
   const r = await run('tasklist', ['/FO', 'CSV', '/NH'], 10000);

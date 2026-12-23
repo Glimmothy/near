@@ -102,16 +102,18 @@ $xbox=@(Get-AppxPackage | Where-Object { $_.InstallLocation -and (Test-Path -Lit
 let known = new Map(); // id -> game with its launch target
 async function scan(custom) {
   const errors = []; let found = [];
+  const keep = (...stores) => found.push(...[...known.values()].filter(g => stores.includes(g.store))); // a failed check must not make games unlaunchable
   if (isWin) {
-    let sys = {};
+    let sys = null;
     const r = await ps(SCAN, 30000);
-    try { sys = JSON.parse(r.out.trim()); } catch { errors.push('Steam, GOG, Ubisoft and Xbox could not be checked'); }
+    try { sys = JSON.parse(r.out.trim()); } catch {}
+    if (!sys) { sys = {}; errors.push('Steam, GOG, Ubisoft and Xbox could not be checked'); keep('Steam', 'GOG', 'Ubisoft Connect', 'Xbox'); }
     const src = [
       ['Steam', () => sys.steam ? steamGames(sys.steam) : []],
       ['Epic Games', () => epicGames(win.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests'))],
       ['GOG', () => gogGames(sys.gog || [])], ['Ubisoft Connect', () => ubisoftGames(sys.ubisoft || [])], ['Xbox', () => xboxGames(sys.xbox || [])]
     ];
-    for (const [name, fn] of src) try { found.push(...await fn()); } catch { errors.push(name + ' could not be read'); }
+    for (const [name, fn] of src) try { found.push(...await fn()); } catch { errors.push(name + ' could not be read'); keep(name); }
   }
   found = merge([...found, ...customGames(custom)]);
   known = new Map(found.map(g => [g.id, g]));
@@ -130,9 +132,10 @@ function sortRunning(games, procs) {
   for (const p of procs) {
     if (!p.name || p.pid === process.pid || isBlocked(p)) continue;
     const g = p.path && games.filter(x => x.exe ? norm(x.exe) === norm(p.path) : inside(p.path, x.dir)).sort((a, b) => b.dir.length - a.dir.length)[0];
-    if (!g) { if (p.win) others.push(p); continue; }
-    const cur = best.get(g.id); // a game's helpers share its folder: prefer the window, then the biggest
-    if (!cur || (p.win && !cur.p.win) || (p.win === cur.p.win && p.mem > cur.p.mem)) best.set(g.id, { g, p });
+    if (!p.win) continue; // helpers can outlive a closed game, so only a window counts as running
+    if (!g) { others.push(p); continue; }
+    const cur = best.get(g.id);
+    if (!cur || p.mem > cur.p.mem) best.set(g.id, { g, p });
   }
   return { games: [...best.values()], others };
 }
@@ -143,6 +146,7 @@ async function running() {
   const r = await ps(LIST, 20000);
   let procs; try { procs = [].concat(JSON.parse(r.out.trim())); } catch { throw new Error('Could not list running programs'); }
   const s = sortRunning([...known.values()], procs);
+  for (const [pid, b] of boosted) if (!procs.some(p => p.pid === pid && p.start === b.start)) boosted.delete(pid); // closed since
   listed = new Map([...s.games.map(x => x.p), ...s.others].map(p => [p.pid, p]));
   const isBoosted = (p) => boosted.get(p.pid)?.start === p.start;
   return {
@@ -179,13 +183,15 @@ async function undo(pid) {
 }
 
 let waitSeq = 0;
-async function boostWhenRunning(id, timeoutMs = 240000) {
+async function boostWhenRunning(id, timeoutMs = 240000, every = 5000) {
   const me = ++waitSeq, t0 = Date.now(); find(id);
   while (Date.now() - t0 < timeoutMs) {
-    await new Promise(r => setTimeout(r, 5000));
+    await new Promise(r => setTimeout(r, every));
     if (me !== waitSeq) return 'replaced';
-    const g = (await running()).games.find(x => x.gameId === id);
-    if (g && listed.get(g.pid).win) { await boost(g.pid); return 'ok'; } // wait for the real window, not a start-up helper
+    try {
+      const g = (await running()).games.find(x => x.gameId === id);
+      if (g) { await boost(g.pid); return 'ok'; }
+    } catch (e) { if (e.message === DENIED) throw e; } // a slow check or a closing splash screen: try again
   }
   return 'timeout';
 }

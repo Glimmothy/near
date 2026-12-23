@@ -125,6 +125,9 @@ function rebuildTriggers() {
     if (built.multi) { for (const m of built.multi) add(m.trigger, { key: 'p:' + id + ':' + m.trigger, name: id, steps: m.steps, releaseSteps: [], mode: m.mode, gap: s.repeatGap }); continue; }
     add(s.trigger, { key: 'p:' + id, name: id, steps: built.steps, releaseSteps: built.releaseSteps, mode: built.mode || modeOf(s.playback), gap: built.gap ?? s.repeatGap });
   }
+  // a macro that was just switched off has no trigger left to end it
+  const active = new Set([...triggerMap.values()].flat().map(m => m.key));
+  for (const [key, r] of runs) if (!key.startsWith('test:') && !active.has(key)) stopRun(r, 1);
 }
 const modeOf = (p) => (p === 'tap' ? 'once' : p);
 function emitRuntime() {
@@ -287,8 +290,7 @@ ipcMain.handle('launch:apps', wrap(() => Tools.runningApps()));
 ipcMain.handle('launch:close', wrap((exes) => Tools.closeApps(exes)));
 
 // ---------- games ----------
-async function launchGame(id) {
-  const t = Games.find(id).launch;
+async function openGame(t) {
   if (t.uri) await shell.openExternal(t.uri);
   else if (t.app) execFile('explorer.exe', ['shell:AppsFolder\\' + t.app], () => {}); // explorer's exit code means nothing
   else if (t.args) await new Promise((res, rej) => { // verbatim: the store wrote this argument string, and no shell is involved
@@ -296,6 +298,11 @@ async function launchGame(id) {
     c.once('error', rej); c.once('spawn', () => { c.unref(); res(); });
   });
   else { const err = await shell.openPath(t.exe); if (err) throw new Error(err); }
+}
+// Windows may not answer until a prompt is closed; the Launch page must not stay locked until then
+async function launchGame(id) {
+  let timer;
+  try { await Promise.race([openGame(Games.find(id).launch), new Promise(r => { timer = setTimeout(r, 10000); })]); } finally { clearTimeout(timer); }
   return true;
 }
 ipcMain.handle('games:scan', wrap(() => Games.scan(cfg.customGames)));

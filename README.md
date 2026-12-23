@@ -15,17 +15,17 @@ Macro and input tool for Windows, built with Electron.
 
 ## Download
 
-1. Download **[NEAR-1.9.0.exe](https://github.com/Glimmothy/near/releases/download/v1.9.0/NEAR-1.9.0.exe)** (107 MB, Windows 10 or 11, x64).
+1. Download **[NEAR-1.9.1.exe](https://github.com/Glimmothy/near/releases/download/v1.9.1/NEAR-1.9.1.exe)** (107 MB, Windows 10 or 11, x64).
 2. Open the file. It is portable, so there is nothing to install.
 3. The app is not code-signed, so Windows SmartScreen may show a warning. If you trust this download, choose **More info**, then **Run anyway**.
 
 To check the file first, run this in PowerShell from your Downloads folder:
 
 ```powershell
-Get-FileHash .\NEAR-1.9.0.exe
+Get-FileHash .\NEAR-1.9.1.exe
 ```
 
-The SHA256 should be `38f4a05009ee18a567d7780828fd520e87690a631ffd4d0afec8c1266094237c`.
+The SHA256 should be `9be7d37946bbff4ba5fd3ac737519f74ae7732bfdff028a637f4e261539a24a9`.
 
 All versions are on the [Releases page](https://github.com/Glimmothy/near/releases).
 

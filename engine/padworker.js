@@ -30,7 +30,7 @@ function poll() {
     if (!p.connected) { const t = performance.now(); if (t - (p.checked || 0) < 1000) continue; p.checked = t; }
     const st = {};
     const r = XInputGetState(i, st);
-    if (r !== 0) { if (p.connected) { p.connected = false; parentPort.postMessage({ pad: i, connected: false }); } continue; }
+    if (r !== 0) { if (p.connected) { p.connected = false; for (const n of p.down) parentPort.postMessage({ pad: i, name: n, down: false }); p.down = new Set(); parentPort.postMessage({ pad: i, connected: false }); } continue; }
     if (!p.connected) { p.connected = true; parentPort.postMessage({ pad: i, connected: true }); }
     if (st.dwPacketNumber === p.packet) continue;
     p.packet = st.dwPacketNumber; packets++;

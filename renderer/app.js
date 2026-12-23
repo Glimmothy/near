@@ -893,11 +893,13 @@ async function loadRunning() {
   if (!r.ok) toast(r.error);
 }
 async function loadGames() {
-  if (LAUNCH.loading) return; LAUNCH.loading = true; drawLaunch();
+  if (LAUNCH.loading) { LAUNCH.again = true; return; } // e.g. a game added during a scan
+  LAUNCH.loading = true; drawLaunch();
   const r = await near.gamesScan();
   if (r.ok) { LAUNCH.games = r.data.games; LAUNCH.errors = r.data.errors; } else { LAUNCH.games = LAUNCH.games || []; LAUNCH.errors = [r.error]; }
   drawLaunch(); await loadRunning();
   LAUNCH.loading = false; drawLaunch();
+  if (LAUNCH.again) { LAUNCH.again = false; return loadGames(); }
 }
 function gameRows() {
   const all = LAUNCH.games, q = LAUNCH.q.trim().toLowerCase(), cur = pickedGame();
