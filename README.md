@@ -13,7 +13,23 @@ Macro and input tool for Windows, built with Electron.
 
 > Epic Games' rules restrict macros and automated input. Using the presets online can get an account banned.
 
-## Run
+## Download
+
+1. Download **[NEAR-1.8.2.exe](https://github.com/Glimmothy/near/releases/download/v1.8.2/NEAR-1.8.2.exe)** (107 MB, Windows 10 or 11, x64).
+2. Open the file. It is portable, so there is nothing to install.
+3. The app is not code-signed, so Windows SmartScreen may show a warning. If you trust this download, choose **More info**, then **Run anyway**.
+
+To check the file first, run this in PowerShell from your Downloads folder:
+
+```powershell
+Get-FileHash .\NEAR-1.8.2.exe
+```
+
+The SHA256 should be `bb419cb2479fcc0f7e72eadfebabb9d619b0bf3f990e8f91d3562aeb653d722a`.
+
+All versions are on the [Releases page](https://github.com/Glimmothy/near/releases).
+
+## Run from source
 
 Requires Windows 10 or 11 (x64) and Node.js 22 or newer.
 
