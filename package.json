@@ -1,7 +1,7 @@
 {
   "name": "near",
   "productName": "NEAR",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "description": "NEAR – macro & input tool",
   "author": "NEAR",
@@ -25,8 +25,32 @@
     "appId": "com.near.app",
     "productName": "NEAR",
     "copyright": "Copyright © 2026 NEAR",
-    "asarUnpack": ["engine/keys.js", "engine/worker.js", "engine/padworker.js", "node_modules/koffi/**", "node_modules/uiohook-napi/**"],
-    "files": ["main.js", "preload.js", "engine/**", "renderer/**", "build/icon.png", "package.json"],
-    "win": { "icon": "build/icon.png" }
+    "asarUnpack": [
+      "engine/keys.js",
+      "engine/worker.js",
+      "engine/padworker.js",
+      "node_modules/koffi/**",
+      "node_modules/uiohook-napi/**"
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "engine/**",
+      "renderer/**",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/koffi/{src,vendor,doc}/**",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**",
+      "!node_modules/koffi/build/koffi/**/*.{exp,lib}",
+      "!node_modules/uiohook-napi/{src,libuiohook}/**",
+      "!node_modules/uiohook-napi/prebuilds/!(win32-x64)/**"
+    ],
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "npmRebuild": false,
+    "electronLanguages": [
+      "en-US"
+    ]
   }
 }

@@ -3,7 +3,7 @@
   // ---------- stars ----------
   const cv = document.getElementById('stars'), g = cv.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W = 0, H = 0, dpr = 1, dots = [], drift = [], meteors = [], last = performance.now(), nextMeteor = 0;
+  let W = 0, H = 0, dpr = 1, dots = [], drift = [], meteors = [], last = 0, nextMeteor = 0, raf = 0;
   function size() {
     dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -14,7 +14,9 @@
     const ang = (200 + Math.random() * 25) * Math.PI / 180; // down-left
     meteors.push({ x: W * (.2 + Math.random() * .9), y: -20 - Math.random() * H * .3, vx: Math.cos(ang), vy: -Math.sin(ang), sp: 420 + Math.random() * 520, len: 90 + Math.random() * 140, life: 0, max: 1.1 + Math.random() * .9 });
   }
+  const active = () => !still && !document.hidden && document.hasFocus() && cv.style.display !== 'none';
   function frame(t) {
+    if (active()) { raf = requestAnimationFrame(frame); if (t - last < 12) return; } // about 60 fps is enough on fast monitors
     const dt = Math.min(.05, (t - last) / 1000); last = t;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     for (const d of dots) { const a = .25 + .55 * (.5 + .5 * Math.sin(d.p + t / 1000 * d.s)); g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 6.28); g.fill(); }
@@ -31,17 +33,16 @@
       g.strokeStyle = gr; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = `rgba(255,255,255,${fade})`; g.shadowColor = '#fff'; g.shadowBlur = 8; g.beginPath(); g.arc(m.x, m.y, 1.6, 0, 6.28); g.fill(); g.shadowBlur = 0;
     }
-    if (!still) requestAnimationFrame(frame);
   }
-  addEventListener('resize', size); size();
-  requestAnimationFrame(frame);
+  // draws once, then keeps animating only while Near is the focused window
+  function run() { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); }
+  addEventListener('resize', () => { size(); run(); });
+  addEventListener('focus', run); document.addEventListener('visibilitychange', run);
+  window.NearStars = run;
+  size(); run();
 
   // ---------- start screen ----------
-  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const _fmt = (d) => `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' })} ${d.getFullYear()} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const emblem = `<svg viewBox="0 0 400 400" class="emblem"><defs><radialGradient id="eg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-    <circle cx="200" cy="200" r="200" fill="url(#eg)"/><circle cx="200" cy="200" r="150" fill="none" stroke="#fff" stroke-opacity=".07"/><circle cx="200" cy="200" r="118" fill="none" stroke="#fff" stroke-opacity=".12" stroke-dasharray="2 7"/>
-    <g transform="translate(110 110) scale(5.6)"><path d="M5 27V5h4.5l13 15.5V5H27v22h-4.5L9.5 11.5V27z" fill="#f2f2f2"/><path d="M22.5 5H27L9.5 27H5z" fill="#f2f2f2" opacity=".5"/></g></svg>`;
+  const emblem = '<img src="logo.svg" class="emblem" alt="NEAR" draggable="false">';
 
   window.NearWelcome = function show({ cfg, onStart, saveImage }) {
     const root = document.getElementById('welcome');

@@ -219,9 +219,9 @@ async function netInfo() {
   const [router, internet] = await Promise.all([info.gateway ? icmp(info.gateway) : null, icmp('1.1.1.1')]);
   return { supported: true, name: info.name || 'Unknown adapter', speed: info.speed || '—', type: wifi ? 'Wi-Fi' : 'Ethernet', router, internet };
 }
+async function flushDns() { return (await run('ipconfig', ['/flushdns'])).ok ? 'DNS cache cleared' : 'Could not clear DNS cache'; }
 async function optimiseConnection() {
-  const out = [];
-  const d = await run('ipconfig', ['/flushdns']); out.push(d.ok ? 'DNS cache cleared' : 'Could not clear DNS cache');
+  const out = [await flushDns()];
   const p = await ps("$p = Get-Process FortniteClient-Win64-Shipping -ErrorAction SilentlyContinue; if ($p) { try { $p.PriorityClass = 'High'; 'ok' } catch { 'denied' } } else { 'none' }");
   const v = p.out.trim();
   out.push(v === 'ok' ? 'Fortnite priority set to High' : v === 'none' ? 'Start Fortnite to raise its priority' : 'Run NEAR as administrator to raise Fortnite priority');
@@ -263,4 +263,4 @@ async function raiseWhenRunning(timeoutMs = 240000) {
   return 'timeout';
 }
 
-module.exports = { FN_URI, runningApps, closeApps, raiseWhenRunning, fortniteRunning, scanFortnite, applyFortnite, revertFortnite, scanWindows, applyWindows, revertWindows, usage, pcInfo, REGIONS, pingHost, netInfo, optimiseConnection, PROFILES, FN_SETTINGS };
+module.exports = { FN_URI, runningApps, closeApps, raiseWhenRunning, fortniteRunning, scanFortnite, applyFortnite, revertFortnite, scanWindows, applyWindows, revertWindows, usage, pcInfo, REGIONS, pingHost, netInfo, flushDns, optimiseConnection, PROFILES, FN_SETTINGS, getIni, setIni };

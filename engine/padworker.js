@@ -50,6 +50,8 @@ else {
   let next = performance.now();
   while (!ctl[2]) {
     poll(); samples++;
+    const idle = !prev.some(p => p.connected);
+    if (idle) { Atomics.wait(ctl, 3, 0, 250); next = performance.now(); } // no controller: don't burn a CPU core
     const period = 1000 / (ctl[0] || 1000);
     next += period;
     const now = performance.now();
@@ -60,7 +62,7 @@ else {
     if (now - lastReport >= 1000) {
       const dt = (now - lastReport) / 1000;
       const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
-      parentPort.postMessage({ stats: { hz: Math.round(samples / dt), packets: Math.round(packets / dt), avgGap: avg, connected: prev.map(p => p.connected) } });
+      parentPort.postMessage({ stats: { hz: idle ? 0 : Math.round(samples / dt), packets: Math.round(packets / dt), avgGap: avg, connected: prev.map(p => p.connected) } });
       samples = 0; packets = 0; gaps = []; lastReport = now;
     }
   }

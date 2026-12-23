@@ -4,7 +4,6 @@ const fs = require('fs');
 const os = require('os');
 const { Worker } = require('worker_threads');
 const { execFile } = require('child_process');
-const { kind } = require('./engine/keys');
 const Presets = require('./engine/presets');
 const Tools = require('./engine/tools');
 
@@ -31,13 +30,17 @@ const DEFAULT_CFG = () => ({
 });
 let cfg = DEFAULT_CFG();
 function loadCfg() {
-  try { cfg = Object.assign(DEFAULT_CFG(), JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8'))); } catch {}
+  try { cfg = Object.assign(DEFAULT_CFG(), JSON.parse(fs.readFileSync(CFG_FILE(), 'utf8'))); }
+  catch (e) { if (e.code !== 'ENOENT') try { fs.copyFileSync(CFG_FILE(), CFG_FILE() + '.bad'); } catch {} } // keep an unreadable file instead of overwriting it
   const defP = Presets.defaultPresetSettings();
   for (const k in defP) cfg.presets[k] = Object.assign(defP[k], cfg.presets[k] || {});
   if (cfg.presets.dragEdit.trigger === 'Mouse4' && !cfg.presets.dragEdit.migrated) { cfg.presets.dragEdit.trigger = cfg.binds.edit; cfg.presets.dragEdit.migrated = true; }
   cfg.binds = Object.assign({ ...Presets.DEFAULT_BINDS }, cfg.binds);
 }
-function saveCfg() { try { fs.writeFileSync(CFG_FILE(), JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } }
+function saveCfg() {
+  // write then rename, so a crash mid-write can't wipe every macro
+  try { const tmp = CFG_FILE() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2)); fs.renameSync(tmp, CFG_FILE()); } catch (e) { console.error(e); }
+}
 
 // ---------- window ----------
 let win;
@@ -46,11 +49,12 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1180, height: 760, minWidth: 1020, minHeight: 680, frame: false, backgroundColor: '#050505',
     title: 'NEAR', icon: path.join(__dirname, 'build', 'icon.png'), show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => e.preventDefault()); // e.g. a file dropped on the window
 }
 
 // ---------- macro runner pool ----------
@@ -60,20 +64,28 @@ let runSeq = 0;
 const runs = new Map(); // macro key -> { slot, macro, runId }
 function startPool() {
   if (!isWin) return;
-  for (let i = 0; i < POOL; i++) {
-    const sab = new SharedArrayBuffer(8);
-    const w = new Worker(path.join(ENGINE, 'worker.js'), { workerData: { sab } });
-    const slot = { w, ctrl: new Int32Array(sab), busy: false, key: null };
-    w.on('message', (m) => {
-      if (m.done !== undefined) {
-        slot.busy = false;
-        if (slot.key && runs.get(slot.key)?.runId === m.done) runs.delete(slot.key);
-        slot.key = null; refreshInjecting(); emitRuntime();
-      }
-    });
-    w.on('error', (e) => console.error('worker', e));
-    pool.push(slot);
-  }
+  for (let i = 0; i < POOL; i++) addSlot();
+}
+function addSlot() {
+  const sab = new SharedArrayBuffer(8);
+  const w = new Worker(path.join(ENGINE, 'worker.js'), { workerData: { sab } });
+  const slot = { w, ctrl: new Int32Array(sab), busy: false, key: null, ready: false };
+  w.on('message', (m) => {
+    if (m.ready) slot.ready = true;
+    if (m.done !== undefined) {
+      slot.busy = false;
+      if (slot.key && runs.get(slot.key)?.runId === m.done) runs.delete(slot.key);
+      slot.key = null; refreshInjecting(); emitRuntime();
+    }
+  });
+  w.on('error', (e) => { // a crashed runner would otherwise stay busy forever
+    console.error('worker', e);
+    pool.splice(pool.indexOf(slot), 1);
+    if (slot.key) runs.delete(slot.key);
+    refreshInjecting(); emitRuntime();
+    if (slot.ready) addSlot();
+  });
+  pool.push(slot);
 }
 function runMacro(m) {
   const slot = pool.find(s => !s.busy);
@@ -134,7 +146,7 @@ function onDown(name, src) {
   if (pressed.has(name)) return; // OS key auto-repeat
   pressed.add(name);
   send('input', { name, down: true });
-  if (name === 'F10') { stopAll(); if (livePresets.size) { livePresets.clear(); rebuildTriggers(); } send('toast', 'All macros stopped (F10)'); emitRuntime(); return; }
+  if (name === 'F10') { if (capture) { capture = false; send('captured', 'Escape'); } stopAll(); if (livePresets.size) { livePresets.clear(); rebuildTriggers(); } send('toast', 'All macros stopped (F10)'); emitRuntime(); return; }
   if (capture) { capture = false; send('captured', name); return; }
   if (name === (cfg.toggleKey || 'F9')) { paused = !paused; if (paused) stopAll(); send('toast', paused ? `Macros paused · ${name} to resume` : 'Macros on'); emitRuntime(); return; }
   if (paused) return;
@@ -217,13 +229,13 @@ setInterval(() => {
   const mouse = summarise(stats.mouse), keyboard = summarise(stats.keyboard);
   peaks.mouse = Math.max(peaks.mouse, mouse.rate); peaks.keyboard = Math.max(peaks.keyboard, keyboard.rate);
   mouse.peak = peaks.mouse; keyboard.peak = peaks.keyboard;
-  send('stats', { mouse, keyboard, pad: stats.pad, padConnected: stats.padConnected, sampling: stats.pad?.hz || 0 });
+  if (win && !win.isDestroyed() && !win.isMinimized()) send('stats', { mouse, keyboard, pad: stats.pad, padConnected: stats.padConnected, sampling: stats.pad?.hz || 0 });
 }, 250);
 
 // ---------- IPC ----------
 ipcMain.handle('state', () => ({ cfg, platform: process.platform, live: [...livePresets] }));
 ipcMain.handle('save', (_e, patch) => {
-  Object.assign(cfg, patch); saveCfg(); rebuildTriggers(); applyPadSettings(); emitRuntime(); return cfg;
+  Object.assign(cfg, patch); saveCfg(); rebuildTriggers(); applyPadSettings(); emitRuntime(); return true;
 });
 ipcMain.handle('macros:enable', (_e, on) => { cfg.macrosEnabled = !!on; saveCfg(); rebuildTriggers(); emitRuntime(); return cfg.macrosEnabled; });
 ipcMain.handle('presets:start', (_e, ids) => { livePresets = new Set(ids); rebuildTriggers(); emitRuntime(); return [...livePresets]; });
@@ -275,13 +287,13 @@ ipcMain.handle('launch:close', wrap((exes) => Tools.closeApps(exes)));
 ipcMain.handle('launch:running', wrap(() => Tools.fortniteRunning()));
 ipcMain.handle('launch:start', wrap(async () => { await shell.openExternal(Tools.FN_URI); return true; }));
 ipcMain.handle('launch:boost', wrap(() => Tools.raiseWhenRunning()));
-ipcMain.handle('net:flush', wrap(async () => (await Tools.optimiseConnection())[0]));
+ipcMain.handle('net:flush', wrap(() => Tools.flushDns()));
 
 // ---------- boot ----------
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
   loadCfg(); applyPriority(); rebuildTriggers();
   createWindow(); startPool(); startHook(); startPad();
 });
-app.on('window-all-closed', () => { stopAll(); app.quit(); });
+app.on('window-all-closed', () => { stopAll(); setTimeout(() => app.quit(), runs.size ? 100 : 0); }); // let running macros release their keys

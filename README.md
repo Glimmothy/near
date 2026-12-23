@@ -1,0 +1,47 @@
+# NEAR
+
+Macro and input tool for Windows, built with Electron.
+
+- **Bindings**: assign key and mouse sequences to keyboard, mouse or controller buttons
+- **Fortnite**: configurable build and edit presets
+- **Near speed / Mouse**: live report rates, sampling and repeat-filter settings
+- **Optimizer**: Fortnite graphics profiles and Windows gaming settings, backed up before each change
+- **Ping**: latency, jitter and loss to the AWS regions Fortnite uses
+- **Launch**: closes chosen background apps, applies the settings and starts Fortnite
+
+`F9` pauses all macros (you can change the key). `F10` stops everything.
+
+> Epic Games' rules restrict macros and automated input. Using the presets online can get an account banned.
+
+## Run
+
+Requires Windows 10 or 11 (x64) and Node.js 22 or newer.
+
+```bash
+npm install
+npm start
+```
+
+## Test
+
+```bash
+npm test
+```
+
+## Build
+
+```bash
+npm run build
+```
+
+The portable app is written to `dist/`. It is not code-signed, so Windows SmartScreen may warn on first start.
+
+## Preview the interface without Windows
+
+`renderer/mock.js` supplies sample data when the page is opened in a normal browser. Run `npx http-server .` and open `/renderer/index.html`.
+
+## Privacy
+
+NEAR has no accounts, telemetry or API keys. Settings stay in `near-config.json` in the app's user data folder. The Ping page connects to public AWS endpoints and pings `1.1.1.1` and your router.
+
+Controllers are read through XInput. PlayStation controllers need Steam Input, DS4Windows or DSX.

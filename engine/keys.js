@@ -19,12 +19,6 @@ const EXTENDED = new Set(['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'In
   'PageUp', 'PageDown', 'CtrlRight', 'AltRight', 'Meta', 'MetaRight', 'NumpadDivide', 'PrintScreen']);
 
 const MOUSE = ['Mouse1', 'Mouse2', 'Mouse3', 'Mouse4', 'Mouse5', 'WheelUp', 'WheelDown'];
-const PAD = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'LS', 'RS', 'Up', 'Down', 'Left', 'Right'].map(n => 'Pad' + n);
-
-const LABEL = {
-  Mouse1: 'Left click', Mouse2: 'Right click', Mouse3: 'Middle click', Mouse4: 'Mouse 4', Mouse5: 'Mouse 5',
-  WheelUp: 'Wheel up', WheelDown: 'Wheel down', Space: 'Space', Ctrl: 'Ctrl', Shift: 'Shift', Alt: 'Alt'
-};
 
 function kind(name) {
   if (MOUSE.includes(name)) return 'mouse';
@@ -32,4 +26,4 @@ function kind(name) {
   return 'key';
 }
 
-module.exports = { VK, EXTENDED, MOUSE, PAD, LABEL, kind };
+module.exports = { VK, EXTENDED, kind };

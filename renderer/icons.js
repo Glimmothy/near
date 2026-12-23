@@ -2,9 +2,7 @@
 window.ICONS = (() => {
   const p = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
   return {
-    logo: `<svg viewBox="0 0 32 32"><path d="M5 27V5h4.5l13 15.5V5H27v22h-4.5L9.5 11.5V27z" fill="#f2f2f2"/><path d="M22.5 5H27L9.5 27H5z" fill="#f2f2f2" opacity=".55"/></svg>`,
-    snow: p('<path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5L4.9 17.5M9 4l3 2 3-2M9 20l3-2 3 2"/>'),
-    link: p('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+    logo: '<img src="logo.svg" alt="NEAR" draggable="false">',
     mouse: p('<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/>'),
     min: p('<path d="M5 12h14"/>'), max: p('<rect x="5" y="5" width="14" height="14" rx="1.5"/>'), x: p('<path d="M6 6l12 12M18 6L6 18"/>'),
     ps: p('<path d="M9 4v15l4 1.5V7.5c0-1 .7-1.4 1.4-1 1.3.6 1.4 2.3.6 3.5"/><path d="M13 17l6-2c1-.4 1-1.3 0-1.7-1.6-.6-3.6 0-6 .8M9 16.5L4 18c-1 .4-.6 1.3.6 1.5 1.3.2 2.8 0 4.4-.6"/>'),

@@ -5,6 +5,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 const S = {
@@ -32,17 +33,20 @@ let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 let pendingCapture = null;
 function capture(cb, el) {
-  if (pendingCapture) { near.cancelCapture(); pendingCapture.el?.classList.remove('capturing'); }
-  pendingCapture = { cb, el };
-  el?.classList.add('capturing');
-  if (el && el.dataset.keep === undefined) { el.dataset.prev = el.textContent; el.textContent = 'Press any input…'; }
+  cancelCapture();
+  pendingCapture = { cb, el, prev: el.innerHTML };
+  el.classList.add('capturing'); el.textContent = 'Press any input…';
   near.capture();
 }
+function endCapture() {
+  const p = pendingCapture; pendingCapture = null;
+  if (p) { p.el.classList.remove('capturing'); p.el.innerHTML = p.prev; }
+  return p;
+}
+function cancelCapture() { if (endCapture()) near.cancelCapture(); }
 near.onCaptured((name) => {
-  const p = pendingCapture; pendingCapture = null; if (!p) return;
-  p.el?.classList.remove('capturing');
-  if (name === 'Escape') { if (p.el && p.el.dataset.prev) p.el.textContent = p.el.dataset.prev; return; }
-  p.cb(name);
+  const p = endCapture();
+  if (p && name !== 'Escape') p.cb(name);
 });
 
 async function save(patch) { Object.assign(S.cfg, patch); await near.save(patch); }
@@ -97,7 +101,7 @@ function seqEditor(root, steps, onChange) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const a = b.dataset.a;
     if (a === 'delay') { steps.push({ t: 'delay', ms: 10 }); changed(); }
-    if (a === 'key') { b.dataset.keep = ''; b.innerHTML = 'Press a key…'; capture((n) => { steps.push({ t: 'press', input: n, action: 'tap', hold: 5 }); b.innerHTML = `${I('key')}Key`; changed(); }, b); }
+    if (a === 'key') capture((n) => { steps.push({ t: 'press', input: n, action: 'tap', hold: 5 }); changed(); }, b);
     if (a === 'mouse') {
       const opts = [['Mouse1', 'Left click'], ['Mouse2', 'Right click'], ['Mouse3', 'Middle click'], ['Mouse4', 'Mouse 4'], ['Mouse5', 'Mouse 5'], ['WheelUp', 'Wheel up'], ['WheelDown', 'Wheel down'], ['move', 'Move cursor']];
       popMenu(b, opts, (v) => { steps.push(v === 'move' ? { t: 'move', dx: 0, dy: 0 } : { t: 'press', input: v, action: 'tap', hold: 5 }); changed(); });
@@ -108,10 +112,11 @@ function seqEditor(root, steps, onChange) {
 function popMenu(anchor, opts, cb) {
   document.querySelector('.menu')?.remove();
   const r = anchor.getBoundingClientRect();
-  const m = h(`<div class="menu">${opts.map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div>`);
+  const m = h(`<div class="menu">${opts.map(([v, l]) => `<button data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`);
   document.body.append(m);
   m.style.left = Math.min(r.left, innerWidth - 180) + 'px';
-  m.style.top = (r.top - m.offsetHeight - 6) + 'px';
+  const above = r.top - m.offsetHeight - 6;
+  m.style.top = (above < 8 ? r.bottom + 6 : above) + 'px';
   m.addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) { m.remove(); cb(v); } });
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
 }
@@ -122,7 +127,7 @@ function macroEditor(root, trigger, style, onSaved) {
   const d = existing ? clone(existing) : { name: trigger ? `${longLabel(trigger, style)} macro` : '', playback: 'once', repeatGap: 0, steps: [] };
   root.innerHTML = `
     <div class="row between"><h2>Macro editor</h2>${trigger ? `<div class="badge-key">${label(trigger, style)}</div>` : ''}</div>
-    <div style="margin-top:16px"><div class="lbl">Macro name</div><input class="field" id="me-name" style="margin-top:8px" value="${d.name}" ${trigger ? '' : 'disabled'} placeholder="Select a button first"></div>
+    <div style="margin-top:16px"><div class="lbl">Macro name</div><input class="field" id="me-name" style="margin-top:8px" value="${esc(d.name)}" ${trigger ? '' : 'disabled'} placeholder="Select a button first"></div>
     <div class="grid2" style="margin-top:14px">
       <div><div class="lbl">Playback</div><select class="field" id="me-pb" style="margin-top:8px" ${trigger ? '' : 'disabled'}>
         ${[['once', 'Once'], ['hold', 'Repeat while held'], ['toggle', 'Toggle repeat']].map(([v, l]) => `<option value="${v}" ${d.playback === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -171,7 +176,7 @@ function controllerSVG(type) {
   };
   const pill = (k, x, y) => `<g class="hit" data-k="${k}">${tip(k)}<rect class="cap" x="${x - 11}" y="${y - 4.5}" width="22" height="9" rx="4.5" fill="url(#btn)" stroke="#3a3a3a"/></g>`;
   const bumper = (k, d) => `<g class="hit" data-k="${k}">${tip(k)}<path class="cap" d="${d}" fill="url(#bump)" stroke="#2f2f2f" stroke-width="1.2"/></g>`;
-  const logo = (x, y, s) => `<g transform="translate(${x - 16 * s} ${y - 16 * s}) scale(${s})" opacity=".85"><path d="M5 27V5h4.5l13 15.5V5H27v22h-4.5L9.5 11.5V27z" fill="#d8d8d8"/><path d="M22.5 5H27L9.5 27H5z" fill="#d8d8d8" opacity=".5"/></g>`;
+  const logo = (x, y, w) => `<image href="logo.svg" x="${x - w / 2}" y="${y - w / 2}" width="${w}" height="${w}"/>`;
   const defs = `<defs>
     <linearGradient id="bodyg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262626"/><stop offset=".5" stop-color="#131313"/><stop offset="1" stop-color="#070707"/></linearGradient>
     <linearGradient id="bump" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c2c"/><stop offset="1" stop-color="#101010"/></linearGradient>
@@ -187,7 +192,7 @@ function controllerSVG(type) {
       <path d="${body}" fill="url(#bodyg)" stroke="#2e2e2e" stroke-width="1.5"/>
       <path d="${gripL}" fill="url(#knurl)" opacity=".9"/><path d="${gripR}" fill="url(#knurl)" opacity=".9"/>
       <path d="${body}" fill="url(#sheen)"/>
-      <path d="M214 74L306 74L296 132L224 132Z" fill="#0b0b0b" stroke="#232323"/>${logo(260, 102, .8)}
+      <path d="M214 74L306 74L296 132L224 132Z" fill="#0b0b0b" stroke="#232323"/>${logo(260, 103, 50)}
       <rect x="222" y="146" width="76" height="3" rx="1.5" fill="#fff" opacity=".85"/><rect x="222" y="146" width="76" height="3" rx="1.5" fill="#fff" filter="url(#glow)" opacity=".7"/>
       ${pill('PadBack', 196, 92)}${pill('PadStart', 324, 92)}
       ${dpad(138, 130)}${faces(382, 130)}${stick('PadLS', 205, 192)}${stick('PadRS', 315, 192)}`;
@@ -196,7 +201,7 @@ function controllerSVG(type) {
       <path d="${body}" fill="url(#bodyg)" stroke="#2e2e2e" stroke-width="1.5"/>
       <path d="${gripL}" fill="url(#knurl)" opacity=".9"/><path d="${gripR}" fill="url(#knurl)" opacity=".9"/>
       <path d="${body}" fill="url(#sheen)"/>
-      <path d="M260 66L292 92L260 118L228 92Z" fill="#0b0b0b" stroke="#2a2a2a"/>${logo(260, 92, .62)}
+      <path d="M260 66L292 92L260 118L228 92Z" fill="#0b0b0b" stroke="#2a2a2a"/>${logo(260, 92, 32)}
       <path d="M236 140L284 140" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><path d="M236 140L284 140" stroke="#fff" stroke-width="3" filter="url(#glow)" opacity=".6"/>
       ${pill('PadBack', 226, 120)}${pill('PadStart', 294, 120)}
       ${stick('PadLS', 150, 124)}${dpad(210, 188)}${stick('PadRS', 314, 188)}${faces(372, 124)}`;
@@ -281,7 +286,6 @@ function macroFooter() {
     <div class="spacer"></div><button class="icon-btn" data-act="help" title="Help">${I('help')}</button><button class="icon-btn" data-act="stop" title="Stop running macros">${I('lock')}</button>
     <button class="btn ${on ? '' : 'primary'}" data-act="toggleMacros">${on ? 'Disable macros' : 'Enable macros'}</button></div>`;
 }
-function wireFooter() {}
 function wireFooterOnce(root) {
   root.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
@@ -328,7 +332,6 @@ function viewBindings(v) {
     render();
   }, e.currentTarget);
   macroEditor($('#editor', v), b.sel, style, render);
-  wireFooter(v);
   S.onStats = (st) => {
     const el = $('#dev-status', v); if (!el) return;
     const pad = st.padConnected?.some(Boolean);
@@ -355,7 +358,7 @@ function viewFortnite(v) {
   </section>
   <section class="card grow pad" style="overflow:auto">
     <div class="row between"><div><h1>${def.name}</h1><div class="sub">${def.desc}</div></div>
-      <div class="row"><span class="note" style="color:#bbb">Include in playback</span><button class="toggle ${ps.selected ? 'on' : ''}" id="incl"></button></div></div>
+      <div class="row"><span class="note" style="color:#bbb">Include in playback</span><button class="toggle ${ps.selected ? 'on' : ''}" role="switch" aria-checked="${!!ps.selected}" id="incl"></button></div></div>
     <div class="box" style="margin-top:18px">
       <div class="row between"><div class="lbl">Game actions — what Near sends</div></div>
       <div class="row" style="margin-top:10px"><div class="seg grow">
@@ -377,8 +380,8 @@ ${f.cur === 'instantBuild' ? instantHTML(ps, cfg) : f.cur === 'prefire' ? prefir
       <div class="box"><div class="lbl">Select only</div><div style="margin-top:10px;font-weight:600">Hold ${label(ps.trigger)} to hold ${label(cfg.binds.select)}.</div></div>
     </div>
     <div class="grid2" style="margin-top:14px">
-      <div class="box"><div class="row"><button class="toggle ${ps.pullShotgun ? 'on' : ''}" id="sg-t"></button><b style="font-weight:600" class="grow">Pull out shotgun</b><button class="field keyfield" id="sg-k" style="width:90px">${label(ps.shotgunKey)}</button></div></div>
-      <div class="box"><div class="row"><button class="toggle ${ps.sprintAfter ? 'on' : ''}" id="sp-t"></button><b style="font-weight:600" class="grow">Sprint after edit</b><button class="field keyfield" id="sp-k" style="width:90px">${label(ps.sprintKey)}</button></div></div>
+      <div class="box"><div class="row"><button class="toggle ${ps.pullShotgun ? 'on' : ''}" role="switch" aria-checked="${!!ps.pullShotgun}" id="sg-t"></button><b style="font-weight:600" class="grow">Pull out shotgun</b><button class="field keyfield" id="sg-k" style="width:90px">${label(ps.shotgunKey)}</button></div></div>
+      <div class="box"><div class="row"><button class="toggle ${ps.sprintAfter ? 'on' : ''}" role="switch" aria-checked="${!!ps.sprintAfter}" id="sp-t"></button><b style="font-weight:600" class="grow">Sprint after edit</b><button class="field keyfield" id="sp-k" style="width:90px">${label(ps.sprintKey)}</button></div></div>
     </div>
 ` : `    <div class="grid2" style="margin-top:14px">
       <div class="box"><div class="lbl">Trigger — what you press</div>
@@ -390,7 +393,7 @@ ${f.cur === 'instantBuild' ? instantHTML(ps, cfg) : f.cur === 'prefire' ? prefir
       <div class="box slider-box"><div class="head"><div class="lbl">Button hold</div><span id="bh-v">${ps.buttonHold} ms</span></div><input type="range" min="1" max="40" value="${ps.buttonHold}" id="bh"></div>
       <div class="box slider-box"><div class="head"><div class="lbl">Repeat gap</div><span id="rg-v">${ps.repeatGap} ms</span></div><input type="range" min="0" max="100" value="${ps.repeatGap}" id="rg"></div>
     </div>
-    <div class="box" style="margin-top:14px"><div class="row"><button class="toggle ${ps.confirmOnRelease ? 'on' : ''}" id="cor"></button><b style="font-weight:600">Confirm on release</b></div>
+    <div class="box" style="margin-top:14px"><div class="row"><button class="toggle ${ps.confirmOnRelease ? 'on' : ''}" role="switch" aria-checked="${!!ps.confirmOnRelease}" id="cor"></button><b style="font-weight:600">Confirm on release</b></div>
       <div class="note" style="margin-top:8px">Release to finish this sequence. F10 stops immediately.</div></div>
 `}
     ${ps.customSteps ? `<div class="note" style="margin-top:10px">Using a custom sequence (${ps.customSteps.length} steps).</div>` : ''}
@@ -471,7 +474,7 @@ function instantHTML(ps, cfg) {
   const clash = ['wall', 'floor', 'stairs', 'cone'].filter(k => cfg.binds[k] === cfg.binds.place);
   return `
     <div class="box" style="margin-top:14px"><div class="row between"><div><div style="font-size:18px;font-weight:600">Instant Build</div><div class="note" style="margin-top:4px">Near clicks Place the moment you press a build key. The build key still reaches the game.</div></div>
-      <div class="row"><b style="font-weight:600">Enable Instant Build</b><button class="toggle ${on ? 'on' : ''}" id="ib-on"></button><span class="note" style="width:24px;color:${on ? '#fff' : ''}">${on ? 'On' : 'Off'}</span></div></div></div>
+      <div class="row"><b style="font-weight:600">Enable Instant Build</b><button class="toggle ${on ? 'on' : ''}" role="switch" aria-checked="${!!on}" id="ib-on"></button><span class="note" style="width:24px;color:${on ? '#fff' : ''}">${on ? 'On' : 'Off'}</span></div></div></div>
     <div class="grid2" style="margin-top:14px">
       <div class="box"><div class="lbl">Build keys</div><div class="seg" style="margin-top:10px">${['wall', 'floor', 'stairs', 'cone'].map(k => `<button data-piece="${k}" class="${ps.pieces[k] ? 'on' : ''}">${P.ACTION_LABEL[k]} · ${label(cfg.binds[k])}</button>`).join('')}</div>
         ${clash.length ? `<div class="note" style="margin-top:8px;color:#ddd">${clash.map(k => P.ACTION_LABEL[k]).join(', ')} uses the same key as Place, so it is skipped.</div>` : ''}</div>
@@ -495,7 +498,7 @@ function openSeqModal(id) {
     <div class="row" style="margin-top:14px"><button class="btn" data-reset>${I('revert')}Reset to preset</button><div class="spacer"></div><button class="btn primary" data-save>Save sequence</button></div></div></div>`);
   document.body.append(bg);
   seqEditor($('#mseq', bg), steps, () => {});
-  const close = () => bg.remove();
+  const close = () => { cancelCapture(); bg.remove(); };
   bg.addEventListener('click', async (e) => {
     if (e.target === bg || e.target.closest('[data-x]')) close();
     if (e.target.closest('[data-reset]')) { ps.customSteps = null; await save({ presets: S.cfg.presets }); close(); render(); toast('Back to preset sequence'); }
@@ -519,7 +522,7 @@ function viewInput(v) {
       <div class="optrow"><div class="t"><b>Repeat filter</b><span class="note">Ignores a trigger pressed again within this time.</span></div><input class="field" style="width:70px" type="number" min="0" max="50" id="rf" value="${c.repeatFilter}"><span class="note">ms</span></div>
       <div class="optrow"><div class="t"><b>Trigger travel</b><span class="note">How far L2/R2 (LT/RT) must be pulled to count.</span></div><input class="field" style="width:70px" type="number" min="1" max="100" id="tt" value="${c.triggerTravel}"><span class="note">%</span></div>
       <div class="optrow"><div class="t"><b>Controller sampling</b><span class="note">How often controllers are read.</span></div><select class="field" style="width:110px" id="smp">${[250, 500, 1000, 2000].map(r => `<option value="${r}" ${c.sampling === r ? 'selected' : ''}>${fmt(r)} Hz</option>`).join('')}</select></div>
-      <div class="optrow"><div class="t"><b>Raw button input</b><span class="note">Turns the repeat filter off so very short taps register.</span></div><button class="toggle ${c.rawButtons ? 'on' : ''}" id="raw"></button></div>
+      <div class="optrow"><div class="t"><b>Raw button input</b><span class="note">Turns the repeat filter off so very short taps register.</span></div><button class="toggle ${c.rawButtons ? 'on' : ''}" role="switch" aria-checked="${!!c.rawButtons}" id="raw"></button></div>
     </div>
     <div class="spacer"></div>
     <div class="note">PlayStation controllers are read through XInput — run them via Steam Input, DS4Windows or DSX.</div>
@@ -581,7 +584,7 @@ function viewSpeed(v) {
         <tr data-r="keyboard"><td>${I('keyboard')}Keyboard <small>events</small></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
         <tr data-r="xbox"><td>${I('xbox')}Xbox <small>changes</small></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
         <tr data-r="ps"><td>${I('ps')}PlayStation <small>via XInput</small></td><td>—</td><td>—</td><td>—</td><td>—</td></tr></table>
-      <div class="note" style="margin-top:10px">Counts are the last second of activity. Open Mouse for device report rates. The average gap is the time between events, separate from Fortnite's input delay.</div>
+      <div class="note" style="margin-top:10px">Near sampling reads 0 until a controller is connected. Counts are the last second of activity. Open Mouse for device report rates. The average gap is the time between events, separate from Fortnite's input delay.</div>
     </section>
   </div>`;
   $('#opt', v).onclick = async () => { S.cfg = c.optimised ? await near.revert() : await near.optimise(); S.prevRate = S.samplingHist.at(-1) || 0; toast(S.cfg.optimised ? 'Optimised' : 'Reverted to saved settings'); render(); };
@@ -629,10 +632,11 @@ function mouseSVG() {
 }
 function viewMouse(v) {
   const m = S.mouse, c = S.cfg;
-  const slot = (k, sub) => { const b = c.bindings[k]; return `<div class="mlab ${m.sel === k ? 'sel' : ''}" data-k="${k}"><div><b>${label(k)}</b><small>${b ? b.name : sub}</small></div><span class="add">${I('plus')}</span></div>`; };
+  if (!m.loaded) { m.loaded = true; loadMice(); } // starts PowerShell, so only when this page is opened
+  const slot = (k, sub) => { const b = c.bindings[k]; return `<div class="mlab ${m.sel === k ? 'sel' : ''}" data-k="${k}"><div><b>${label(k)}</b><small>${b ? esc(b.name) : sub}</small></div><span class="add">${I('plus')}</span></div>`; };
   v.innerHTML = `
   <section class="card grow">
-    <div class="pad"><div class="row between"><div><h2 id="mname">${m.name}</h2><div class="sub">${m.devices.length} pointing device${m.devices.length === 1 ? '' : 's'} · Windows</div></div>
+    <div class="pad"><div class="row between"><div><h2 id="mname">${esc(m.name)}</h2><div class="sub">${m.devices.length} pointing device${m.devices.length === 1 ? '' : 's'} · Windows</div></div>
       <div class="row"><button class="icon-btn" title="Refresh devices" id="mref">${I('swap')}</button><button class="btn sm ghost" id="mother">Other devices ${I('chevron')}</button></div></div></div>
     <div class="mouse-stage">
       <div class="mlabels l">${slot('WheelUp', 'Assign macro')}${slot('Mouse1', 'Assign macro')}${slot('Mouse5', 'Forward')}${slot('Mouse4', 'Back')}</div>
@@ -655,7 +659,7 @@ function viewMouse(v) {
       <div class="note" style="margin-top:8px">${(1000 / c.mouseRate).toFixed(c.mouseRate > 1000 ? 2 : 0)} ms per report · Target ${fmt(c.mouseRate)} Hz</div>
       <div class="row" style="margin-top:12px"><button class="btn grow" id="mrestore">Restore mouse</button><button class="btn primary grow" id="mapply">Apply rate</button></div>
       <div class="divider" style="margin:18px 0"></div>
-      <div class="row between"><b style="font-weight:600">Raw button input</b><button class="toggle ${c.rawButtons ? 'on' : ''}" id="mraw"></button></div>
+      <div class="row between"><b style="font-weight:600">Raw button input</b><button class="toggle ${c.rawButtons ? 'on' : ''}" role="switch" aria-checked="${!!c.rawButtons}" id="mraw"></button></div>
       <div class="note" style="margin-top:6px">Reads every button event with no repeat filter, so short taps between samples can register.</div>
       <div class="divider" style="margin:18px 0"></div>
       <div class="row between"><b style="font-weight:600">Live activity</b><button class="btn sm ghost" id="mreset">Reset</button></div>
@@ -673,7 +677,6 @@ function viewMouse(v) {
   $('#mtab', v).onclick = (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { m.tab = t; render(); } };
   $('#mref', v).onclick = loadMice;
   $('#mother', v).onclick = (e) => { e.stopPropagation(); if (m.devices.length) popMenu(e.currentTarget, m.devices.map(d => [d, d]), (d) => { m.name = d; render(); }); else toast('No other devices found'); };
-  wireFooter(v);
   $$('.mouse-stage .hit, .mouse-stage .hs', v).forEach(el => { el.classList.toggle('sel', el.dataset.k === m.sel); el.classList.toggle('bound', !!c.bindings[el.dataset.k]); });
   S.onStats = (st) => {
     if (m.tab !== 'perf') return;
@@ -855,7 +858,7 @@ function viewPing(v) {
       </section>
       <section class="card pad">
         <div class="row between"><h2>Your connection</h2>${net?.supported ? `<span class="pill mint">${net.type}</span>` : ''}</div>
-        <div class="note" style="margin-top:6px">${net ? (net.supported ? net.name : 'Only available on Windows.') : 'Checking adapter…'}</div>
+        <div class="note" style="margin-top:6px">${net ? (net.supported ? esc(net.name) : 'Only available on Windows.') : 'Checking adapter…'}</div>
         <div class="divider" style="margin:12px 0"></div>
         ${[['Adapter link speed', net?.speed], ['Router ping', net?.router != null ? net.router + ' ms' : '—'], ['Internet ping', net?.internet != null ? net.internet + ' ms' : '—'], ['Connection', net?.type]].map(([a, b]) => `<div class="row between kv"><span>${a}</span><b>${b || '—'}</b></div>`).join('')}
         <div class="note" style="margin-top:10px">${net?.type === 'Wi-Fi' ? 'Wi-Fi adds jitter. A cable usually gives steadier ping.' : 'Compare another test during play. Traffic and matchmaking can change the route.'}</div>
@@ -904,13 +907,13 @@ function viewLaunch(v) {
     </section>
     <section class="card pad grow" style="overflow:auto;min-height:150px">
       <div class="row between"><h2>Activity</h2>${LAUNCH.log.length ? '<button class="btn sm ghost" id="l-clear">Clear</button>' : ''}</div>
-      <div class="llog">${LAUNCH.log.length ? LAUNCH.log.map(l => `<div class="lrow ${l.state}"><span class="ld"></span><span>${l.text}</span></div>`).join('') : '<div class="note" style="margin-top:10px">Press Launch &amp; boost to run the steps on the right, then start Fortnite.</div>'}</div>
+      <div class="llog">${LAUNCH.log.length ? LAUNCH.log.map(l => `<div class="lrow ${l.state}"><span class="ld"></span><span>${esc(l.text)}</span></div>`).join('') : '<div class="note" style="margin-top:10px">Press Launch &amp; boost to run the steps on the right, then start Fortnite.</div>'}</div>
     </section>
   </div>
   <div class="col" style="width:400px;flex:none">
     <section class="card pad">
       <h2>Boost before launch</h2>
-      ${opts.map(([k, t, n]) => `<div class="optrow"><div class="t"><b>${t}</b><span class="note">${n}</span></div><button class="toggle ${o[k] ? 'on' : ''}" data-o="${k}"></button></div>`).join('')}
+      ${opts.map(([k, t, n]) => `<div class="optrow"><div class="t"><b>${t}</b><span class="note">${n}</span></div><button class="toggle ${o[k] ? 'on' : ''}" role="switch" aria-checked="${!!o[k]}" data-o="${k}"></button></div>`).join('')}
       ${o.optimizer ? `<div class="seg" id="l-prof" style="margin-top:6px">${[['potato', 'Potato'], ['low', 'Low'], ['competitive', 'Competitive']].map(([k, l]) => `<button data-p="${k}" class="${o.profile === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
     </section>
     <section class="card pad grow" style="overflow:auto;min-height:160px">
@@ -938,7 +941,7 @@ async function launchFortnite(boost) {
     if (o.dns) await step('Clearing DNS cache', async () => ok(await near.netFlush()));
     if (o.windows) await step('Optimizing Windows', async () => { ok(await near.winApply()); OPT.scan = null; return 'Windows optimized'; });
     if (o.optimizer) await step('Applying Fortnite graphics profile', async () => { if (running) throw new Error('Fortnite is already running'); ok(await near.optApply(o.profile, {})); OPT.scan = null; return `Fortnite set to ${o.profile[0].toUpperCase() + o.profile.slice(1)}`; });
-    if (o.macros) await step('Starting macros', async () => { const ids = P.PRESETS.filter(p => S.cfg.presets[p.id].selected).map(p => p.id); if (!ids.length) return 'No presets ticked in Fortnite'; S.live = await near.startPresets([...new Set([...S.live, ...ids])]); return `${ids.length} preset${ids.length > 1 ? 's' : ''} live · F9 pauses`; });
+    if (o.macros) await step('Starting macros', async () => { const ids = P.PRESETS.filter(p => S.cfg.presets[p.id].selected).map(p => p.id); if (!ids.length) return 'No presets ticked in Fortnite'; S.live = await near.startPresets([...new Set([...S.live, ...ids])]); return `${ids.length} preset${ids.length > 1 ? 's' : ''} live · ${label(S.cfg.toggleKey || 'F9')} pauses`; });
   }
   await step(running ? 'Fortnite is already running' : 'Starting Fortnite', async () => { if (!running) ok(await near.launchStart()); return running ? 'Fortnite is already running' : 'Epic Games Launcher is starting Fortnite'; });
   if (boost && o.priority) await step('Waiting for Fortnite to raise its priority', async () => { const v = ok(await near.launchBoost()); return v === 'ok' ? 'Fortnite priority set to High' : v === 'denied' ? 'Priority needs NEAR to run as administrator' : v === 'timeout' ? 'Fortnite did not start within 4 minutes' : 'Fortnite was not found'; });
@@ -954,7 +957,7 @@ function applyAppearance() {
   b.style.background = '';
   if (a.mode === 'color') b.style.background = a.color;
   if (a.mode === 'image' && a.image) b.style.background = `linear-gradient(rgba(0,0,0,${a.dim / 100}), rgba(0,0,0,${a.dim / 100})), url("${a.image}") center / cover no-repeat fixed`;
-  document.getElementById('stars').style.display = a.stars ? '' : 'none';
+  document.getElementById('stars').style.display = a.stars ? '' : 'none'; window.NearStars();
   b.classList.toggle('custom-bg', a.mode !== 'default');
 }
 // shrink uploads so the settings file stays small
@@ -990,7 +993,7 @@ function openAppearance() {
         <div class="ap-prev">${a.image ? '' : '<span class="note">No image yet</span>'}</div>
         <div class="row" style="margin-top:10px"><button class="btn" id="ap-up">${I('plus')}${a.image ? 'Change image' : 'Upload image'}</button>${a.image ? `<button class="icon-btn" id="ap-rm" title="Remove image">${I('trash')}</button>` : ''}</div>
         <div class="slider-box" style="margin-top:16px"><div class="head"><div class="lbl">Darken</div><span id="ap-dv">${a.dim}%</span></div><input type="range" min="0" max="90" value="${a.dim}" id="ap-dim"></div>` : ''}
-      <div class="optrow" style="margin-top:10px"><div class="t"><b>Falling stars</b><span class="note">Show the star animation on top of the background.</span></div><button class="toggle ${a.stars ? 'on' : ''}" id="ap-stars"></button></div>
+      <div class="optrow" style="margin-top:10px"><div class="t"><b>Falling stars</b><span class="note">Show the star animation on top of the background.</span></div><button class="toggle ${a.stars ? 'on' : ''}" role="switch" aria-checked="${!!a.stars}" id="ap-stars"></button></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="ap-reset">${I('revert')}Reset</button><div class="spacer"></div><button class="btn primary" data-x>Done</button></div></div>`;
     if (a.mode === 'image' && a.image) { const pv = bg.querySelector('.ap-prev'); pv.style.backgroundImage = `url("${a.image}")`; }
     const dim = bg.querySelector('#ap-dim');
@@ -1022,7 +1025,7 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   paintHot();
 }
-function go(view) { S_EDIT.on = false; S.view = view; render(); }
+function go(view) { cancelCapture(); S_EDIT.on = false; S.view = view; render(); }
 function paintHot() { $$('#view [data-k]').forEach(el => el.classList.toggle('hot', S.hot.has(el.dataset.k))); }
 
 // ---------- boot ----------
@@ -1032,7 +1035,7 @@ function paintHot() { $$('#view [data-k]').forEach(el => el.classList.toggle('ho
   $('#nav').onclick = (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.view); };
   $$('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
   $$('[data-win]').forEach(b => b.onclick = () => near.win(b.dataset.win));
-  const usage = async () => { const u = await near.usage?.(); if (u) $('#usage').innerHTML = `<span>${I('bolt')}CPU <b>${u.cpu}%</b></span><span>RAM <b>${u.ram}%</b></span>`; };
+  const usage = async () => { if (document.hidden) return; const u = await near.usage?.(); if (u) $('#usage').innerHTML = `<span>CPU <b>${u.cpu}%</b></span><span>RAM <b>${u.ram}%</b></span>`; };
   usage(); setInterval(usage, 2000);
   const st = await near.state(); S.cfg = st.cfg; S.live = st.live || [];
   near.onRuntime((r) => { const changed = r.live.join() !== S.live.join() || !!r.paused !== !!S.paused; S.paused = !!r.paused; S.live = r.live; S.running = r.running; S.cfg.macrosEnabled = r.macrosEnabled; if (changed && ['fortnite', 'bindings', 'mouse'].includes(S.view)) render(); });
@@ -1041,10 +1044,7 @@ function paintHot() { $$('#view [data-k]').forEach(el => el.classList.toggle('ho
   near.onStats((st) => { S.stats = st; S.samplingHist.push(st.sampling || 0); if (S.samplingHist.length > 120) S.samplingHist.shift(); S.onStats?.(st); });
   applyAppearance();
   $('#appearance-btn').onclick = openAppearance;
-  near.onReload?.(() => applyAppearance());
   render();
-  loadMice();
-  window.toast = toast;
   window.NearWelcome({
     cfg: S.cfg,
     saveImage: (img) => save({ welcomeImage: img }),

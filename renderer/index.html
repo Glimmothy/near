@@ -17,9 +17,9 @@
   <header class="titlebar">
     <div class="tb-left">
       <div class="logo-n" data-icon="logo"></div>
-      <button class="tb-icon" data-icon="snow" title="Optimise (Near speed)" data-go="speed"></button>
-      <button class="tb-icon" data-icon="link" title="Mouse" data-go="mouse"></button>
-      <button class="tb-icon" data-icon="brush" title="Appearance" id="appearance-btn"></button>
+      <button class="tb-icon" data-icon="bolt" title="Near speed" aria-label="Near speed" data-go="speed"></button>
+      <button class="tb-icon" data-icon="mouse" title="Mouse" aria-label="Mouse" data-go="mouse"></button>
+      <button class="tb-icon" data-icon="brush" title="Appearance" aria-label="Appearance" id="appearance-btn"></button>
     </div>
     <nav class="nav" id="nav">
       <button data-view="launch"><span data-icon="play"></span>Launch</button>
@@ -32,9 +32,9 @@
       <button data-view="ping"><span data-icon="bars"></span>Ping</button>
     </nav>
     <div class="tb-right"><div class="usage" id="usage"></div>
-      <button class="win-btn" data-win="min" data-icon="min"></button>
-      <button class="win-btn" data-win="max" data-icon="max"></button>
-      <button class="win-btn close" data-win="close" data-icon="x"></button>
+      <button class="win-btn" title="Minimize" aria-label="Minimize" data-win="min" data-icon="min"></button>
+      <button class="win-btn" title="Maximize" aria-label="Maximize" data-win="max" data-icon="max"></button>
+      <button class="win-btn close" title="Close" aria-label="Close" data-win="close" data-icon="x"></button>
     </div>
   </header>
   <main id="view"></main>
