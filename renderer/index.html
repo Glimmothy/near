@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:" />
+  <title>NEAR</title>
+  <link rel="stylesheet" href="../node_modules/@fontsource/inter/400.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/inter/500.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/inter/600.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/inter/700.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/michroma/400.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="locked">
+  <canvas id="stars"></canvas>
+  <div id="welcome"></div>
+  <header class="titlebar">
+    <div class="tb-left">
+      <div class="logo-n" data-icon="logo"></div>
+      <button class="tb-icon" data-icon="snow" title="Optimise (Near speed)" data-go="speed"></button>
+      <button class="tb-icon" data-icon="link" title="Mouse" data-go="mouse"></button>
+      <button class="tb-icon" data-icon="brush" title="Appearance" id="appearance-btn"></button>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-view="launch"><span data-icon="play"></span>Launch</button>
+      <button data-view="bindings" class="active">Bindings</button>
+      <button data-view="fortnite">Fortnite</button>
+      <button data-view="input">Input settings</button>
+      <button data-view="speed">Near speed</button>
+      <button data-view="mouse"><span data-icon="mouse"></span>Mouse</button>
+      <button data-view="optimizer"><span data-icon="gauge"></span>Optimizer</button>
+      <button data-view="ping"><span data-icon="bars"></span>Ping</button>
+    </nav>
+    <div class="tb-right"><div class="usage" id="usage"></div>
+      <button class="win-btn" data-win="min" data-icon="min"></button>
+      <button class="win-btn" data-win="max" data-icon="max"></button>
+      <button class="win-btn close" data-win="close" data-icon="x"></button>
+    </div>
+  </header>
+  <main id="view"></main>
+  <div id="toast" class="toast"></div>
+  <script src="../engine/presets.js"></script>
+  <script src="icons.js"></script>
+  <script src="mock.js"></script>
+  <script src="welcome.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+node_modules/
+dist/
+out/
+
+# secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+near-config.json
+*.near-*
+
+# logs, databases, temp files
+*.log
+*.sqlite
+*.db
+*.tmp
+tmp/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

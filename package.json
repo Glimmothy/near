@@ -1,0 +1,32 @@
+{
+  "name": "near",
+  "productName": "NEAR",
+  "version": "1.8.1",
+  "private": true,
+  "description": "NEAR – macro & input tool",
+  "author": "NEAR",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "build": "electron-builder --win portable --x64 --publish never"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/michroma": "5.3.1",
+    "koffi": "2.16.4",
+    "uiohook-napi": "1.5.5"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.near.app",
+    "productName": "NEAR",
+    "copyright": "Copyright © 2026 NEAR",
+    "asarUnpack": ["engine/keys.js", "engine/worker.js", "engine/padworker.js", "node_modules/koffi/**", "node_modules/uiohook-napi/**"],
+    "files": ["main.js", "preload.js", "engine/**", "renderer/**", "build/icon.png", "package.json"],
+    "win": { "icon": "build/icon.png" }
+  }
+}
