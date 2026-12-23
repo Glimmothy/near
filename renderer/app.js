@@ -880,72 +880,139 @@ function viewPing(v) {
 }
 
 // ================= LAUNCH =================
-const LAUNCH = { apps: null, sel: new Set(), log: [], busy: false };
+const LAUNCH = { games: null, errors: [], running: null, others: [], q: '', scroll: 0, side: 0, loading: false, apps: null, sel: new Set(), log: [], busy: false };
 const LAUNCH_DEFAULT = { closeApps: true, dns: true, windows: false, optimizer: false, profile: 'competitive', macros: true, priority: true };
 const lopts = () => Object.assign({}, LAUNCH_DEFAULT, S.cfg.launchOpts || {});
-async function loadApps() { const r = await near.launchApps(); LAUNCH.apps = r.ok ? r.data : []; if (S.view === 'launch') render(); }
+const drawLaunch = () => { if (S.view === 'launch') render(); };
+const must = (r) => { if (!r.ok) throw new Error(r.error); return r.data; };
+const pickedGame = () => { const g = LAUNCH.games || []; return g.find(x => x.id === S.cfg.lastGame) || g.find(x => x.fortnite) || g[0]; };
+async function loadApps() { const r = await near.launchApps(); LAUNCH.apps = r.ok ? r.data : []; drawLaunch(); }
+async function loadRunning() {
+  const r = await near.gamesRunning();
+  LAUNCH.running = r.ok ? r.data.games : []; LAUNCH.others = r.ok ? r.data.others : [];
+  if (!r.ok) toast(r.error);
+}
+async function loadGames() {
+  if (LAUNCH.loading) return; LAUNCH.loading = true; drawLaunch();
+  const r = await near.gamesScan();
+  if (r.ok) { LAUNCH.games = r.data.games; LAUNCH.errors = r.data.errors; } else { LAUNCH.games = LAUNCH.games || []; LAUNCH.errors = [r.error]; }
+  drawLaunch(); await loadRunning();
+  LAUNCH.loading = false; drawLaunch();
+}
+function gameRows() {
+  const all = LAUNCH.games, q = LAUNCH.q.trim().toLowerCase(), cur = pickedGame();
+  if (!all) return '<div class="note empty">Looking for installed games…</div>';
+  if (!all.length) return '<div class="note empty">No installed games found. Use Add game to pick a game\'s .exe file.</div>';
+  const list = all.filter(g => (g.name + ' ' + g.store).toLowerCase().includes(q));
+  return list.map(g => `<div class="grow-row ${g === cur ? 'cur' : ''}"><button class="gpick" data-g="${esc(g.id)}" aria-pressed="${g === cur}"><b>${esc(g.name)}</b><small>${esc(g.store)}</small></button>
+    ${(LAUNCH.running || []).some(x => x.gameId === g.id) ? '<span class="pill mint">Running</span>' : ''}${g.custom ? `<button class="icon-btn" data-rm="${esc(g.id)}" title="Remove from list" aria-label="Remove ${esc(g.name)} from list">${I('trash')}</button>` : ''}</div>`).join('') || '<div class="note empty">No games match your search.</div>';
+}
 function viewLaunch(v) {
-  const o = lopts();
+  const o = lopts(), game = pickedGame();
   if (!LAUNCH.apps) loadApps();
   const opts = [
     ['closeApps', 'Close background apps', 'Closes the apps you tick below to free memory and CPU.'],
-    ['dns', 'Clear DNS cache', 'Fresh lookups for Epic\'s servers.'],
+    ['dns', 'Clear DNS cache', 'Fresh lookups for game servers.'],
     ['windows', 'Optimize Windows', 'Game Mode on, Game DVR and capture off, High performance power plan. Restore it in Optimizer.'],
-    ['optimizer', 'Apply Fortnite graphics profile', 'Writes the profile below to Fortnite\'s settings file before it starts.'],
-    ['macros', 'Start selected macros', 'Your ticked Fortnite presets go live.'],
-    ['priority', 'High priority for Fortnite', 'Raises the game\'s CPU priority once it has started.']
+    ['priority', 'High priority for the game', 'Raises the game\'s CPU priority once its window opens.']
   ];
+  if (game?.fortnite) opts.push(
+    ['optimizer', 'Apply Fortnite graphics profile', 'Writes the profile below to Fortnite\'s settings file before it starts.'],
+    ['macros', 'Start selected macros', 'Your ticked Fortnite presets go live.']);
   const mem = (LAUNCH.apps || []).filter(a => LAUNCH.sel.has(a.exe)).reduce((t, a) => t + a.mb, 0);
+  const open = (LAUNCH.running || []), off = LAUNCH.busy || !game;
+  const proc = (p) => `<div class="optrow"><div class="t"><b>${esc(p.name)}</b><span class="note">${p.boosted ? 'High priority' : 'Not boosted'}</span></div>${p.boosted ? `<button class="btn sm" data-undo="${p.pid}">${I('revert')}Undo boost</button>` : `<button class="btn sm primary" data-boost="${p.pid}" ${LAUNCH.busy ? 'disabled' : ''}>${I('bolt')}Boost now</button>`}</div>`;
   v.innerHTML = `
   <div class="col grow" style="min-width:0">
     <section class="card pad launch-hero">
-      <div class="lbl">Ready to play</div>
-      <div class="opt-title" style="font-size:64px">Fortnite</div>
-      <div class="sub" style="font-size:13px">Starts through the Epic Games Launcher. ${o.closeApps && mem ? `Frees about ${fmt(mem)} MB first.` : ''}</div>
+      <div class="lbl">${game ? esc(game.store) : 'Ready to play'}</div>
+      <div class="opt-title launch-name">${game ? esc(game.name) : LAUNCH.games ? 'No game selected' : 'Finding games…'}</div>
+      <div class="sub" style="font-size:13px">${o.closeApps && mem ? `Frees about ${fmt(mem)} MB first.` : 'Pick a game below, then launch it.'}</div>
       <div class="spacer"></div>
-      <div class="row" style="margin-top:26px"><button class="btn primary launch-go" id="l-go" ${LAUNCH.busy ? 'disabled' : ''}>${I('bolt')}${LAUNCH.busy ? 'Boosting…' : 'Launch &amp; boost'}</button><button class="btn" id="l-plain" ${LAUNCH.busy ? 'disabled' : ''}>${I('play')}Launch only</button></div>
+      <div class="row" style="margin-top:18px"><button class="btn primary launch-go" id="l-go" ${off ? 'disabled' : ''}>${I('bolt')}${LAUNCH.busy ? 'Boosting…' : 'Launch &amp; boost'}</button><button class="btn" id="l-plain" ${off ? 'disabled' : ''}>${I('play')}Launch only</button></div>
     </section>
-    <section class="card pad grow" style="overflow:auto;min-height:150px">
-      <div class="row between"><h2>Activity</h2>${LAUNCH.log.length ? '<button class="btn sm ghost" id="l-clear">Clear</button>' : ''}</div>
-      <div class="llog">${LAUNCH.log.length ? LAUNCH.log.map(l => `<div class="lrow ${l.state}"><span class="ld"></span><span>${esc(l.text)}</span></div>`).join('') : '<div class="note" style="margin-top:10px">Press Launch &amp; boost to run the steps on the right, then start Fortnite.</div>'}</div>
+    <section class="card pad grow" style="min-height:170px">
+      <div class="row"><h2 class="grow">Installed games</h2><input class="field" id="g-q" type="search" placeholder="Search games" aria-label="Search games" value="${esc(LAUNCH.q)}" style="width:170px;height:30px"><button class="btn sm" id="g-add">${I('plus')}Add game</button><button class="icon-btn" id="g-ref" title="Refresh games" aria-label="Refresh games" ${LAUNCH.loading ? 'disabled' : ''}>${I('swap')}</button></div>
+      ${LAUNCH.errors.length ? `<div class="note" style="margin-top:8px;color:#ffd2a6">${LAUNCH.errors.map(esc).join(' · ')}</div>` : ''}
+      <div class="glist" id="g-list">${gameRows()}</div>
     </section>
+    ${LAUNCH.log.length ? `<section class="card pad" style="max-height:190px"><div class="row between"><h2>Activity</h2><button class="btn sm ghost" id="l-clear">Clear</button></div>
+      <div class="llog" style="overflow:auto">${LAUNCH.log.map(l => `<div class="lrow ${l.state}"><span class="ld"></span><span>${esc(l.text)}</span></div>`).join('')}</div></section>` : ''}
   </div>
-  <div class="col" style="width:400px;flex:none">
+  <div class="col launch-side" id="l-side">
     <section class="card pad">
-      <h2>Boost before launch</h2>
-      ${opts.map(([k, t, n]) => `<div class="optrow"><div class="t"><b>${t}</b><span class="note">${n}</span></div><button class="toggle ${o[k] ? 'on' : ''}" role="switch" aria-checked="${!!o[k]}" data-o="${k}"></button></div>`).join('')}
-      ${o.optimizer ? `<div class="seg" id="l-prof" style="margin-top:6px">${[['potato', 'Potato'], ['low', 'Low'], ['competitive', 'Competitive']].map(([k, l]) => `<button data-p="${k}" class="${o.profile === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
+      <h2>Boost an open game</h2>
+      ${LAUNCH.running === null ? '<div class="note" style="margin-top:6px">Checking open games…</div>' : open.length ? open.map(proc).join('') : '<div class="note" style="margin-top:6px">No detected game is open. Start one and refresh, or choose its window below.</div>'}
+      ${LAUNCH.others.filter(p => p.boosted).map(proc).join('')}
+      ${LAUNCH.others.some(p => !p.boosted) ? `<div class="row" style="margin-top:10px"><select class="field" id="p-other" aria-label="Another open window"><option value="">Another open window…</option>${LAUNCH.others.filter(p => !p.boosted).map(p => `<option value="${p.pid}">${esc(p.name)}</option>`).join('')}</select><button class="btn sm" id="p-go" ${LAUNCH.busy ? 'disabled' : ''}>Boost</button></div>` : ''}
     </section>
-    <section class="card pad grow" style="overflow:auto;min-height:160px">
-      <div class="row between"><h2>Background apps</h2><button class="icon-btn" id="l-ref" title="Refresh">${I('swap')}</button></div>
+    <section class="card pad">
+      <h2>Boost steps</h2>
+      ${opts.map(([k, t, n]) => `<div class="optrow"><div class="t"><b>${t}</b><span class="note">${n}</span></div><button class="toggle ${o[k] ? 'on' : ''}" role="switch" aria-checked="${!!o[k]}" aria-label="${t}" data-o="${k}"></button></div>`).join('')}
+      ${game?.fortnite && o.optimizer ? `<div class="seg" id="l-prof" style="margin-top:6px">${[['potato', 'Potato'], ['low', 'Low'], ['competitive', 'Competitive']].map(([k, l]) => `<button data-p="${k}" class="${o.profile === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
+    </section>
+    <section class="card pad">
+      <div class="row between"><h2>Background apps</h2><button class="icon-btn" id="l-ref" title="Refresh" aria-label="Refresh background apps">${I('swap')}</button></div>
       <div class="note" style="margin:4px 0 8px">Tick the apps to close. Save your work in them first.</div>
       ${LAUNCH.apps === null ? '<div class="note">Looking for apps…</div>' : LAUNCH.apps.length ? LAUNCH.apps.map(a => `<label class="lapp"><input type="checkbox" data-a="${a.exe}" ${LAUNCH.sel.has(a.exe) ? 'checked' : ''}><span class="grow"><b>${a.name}</b><small>${a.count} process${a.count > 1 ? 'es' : ''}</small></span><span class="note">${fmt(a.mb)} MB</span></label>`).join('') : '<div class="note">No heavy background apps running.</div>'}
     </section>
   </div>`;
+  const list = $('#g-list', v), side = $('#l-side', v);
+  list.scrollTop = LAUNCH.scroll; list.onscroll = () => { LAUNCH.scroll = list.scrollTop; };
+  side.scrollTop = LAUNCH.side; side.onscroll = () => { LAUNCH.side = side.scrollTop; };
+  $('#g-q', v).oninput = (e) => { LAUNCH.q = e.target.value; list.innerHTML = gameRows(); }; // only the list, so typing keeps focus
+  list.onclick = async (e) => {
+    const pick = e.target.closest('[data-g]'), rm = e.target.closest('[data-rm]');
+    if (pick) { await save({ lastGame: pick.dataset.g }); drawLaunch(); }
+    if (rm) { const r = await near.gameRemove(rm.dataset.rm); if (r.ok) loadGames(); else toast(r.error); }
+  };
+  $('#g-ref', v).onclick = loadGames;
+  $('#g-add', v).onclick = async () => { const r = await near.gameAdd(); if (!r.ok) return toast(r.error); if (r.data) { await save({ lastGame: r.data }); loadGames(); } };
+  $$('[data-boost]', v).forEach(b => b.onclick = () => boostOpen(Number(b.dataset.boost)));
+  $$('[data-undo]', v).forEach(b => b.onclick = async () => { const r = await near.gameUndo(Number(b.dataset.undo)); toast(r.ok ? 'Previous priority restored' : r.error); await loadRunning(); drawLaunch(); });
+  const go2 = $('#p-go', v); if (go2) go2.onclick = () => { const pid = Number($('#p-other', v).value); if (pid) boostOpen(pid); else toast('Choose a window first'); };
   $$('[data-o]', v).forEach(b => b.onclick = async () => { await save({ launchOpts: Object.assign(lopts(), { [b.dataset.o]: !o[b.dataset.o] }) }); render(); });
   const pr = $('#l-prof', v); if (pr) pr.onclick = async (e) => { const p = e.target.closest('button')?.dataset.p; if (p) { await save({ launchOpts: Object.assign(lopts(), { profile: p }) }); render(); } };
   $$('[data-a]', v).forEach(c => c.onchange = () => { c.checked ? LAUNCH.sel.add(c.dataset.a) : LAUNCH.sel.delete(c.dataset.a); render(); });
   $('#l-ref', v).onclick = () => { LAUNCH.apps = null; render(); };
   const cl = $('#l-clear', v); if (cl) cl.onclick = () => { LAUNCH.log = []; render(); };
-  $('#l-go', v).onclick = () => launchFortnite(true);
-  $('#l-plain', v).onclick = () => launchFortnite(false);
+  $('#l-go', v).onclick = () => launchGame(game, true);
+  $('#l-plain', v).onclick = () => launchGame(game, false);
 }
-async function launchFortnite(boost) {
+async function step(text, fn) {
+  const l = { text, state: 'run' }; LAUNCH.log.push(l); drawLaunch();
+  try { const r = await fn(); l.state = 'ok'; if (typeof r === 'string') l.text = r; } catch (e) { l.state = 'warn'; l.text = text + ' — ' + e.message; }
+  drawLaunch(); return l.state === 'ok';
+}
+async function sharedBoost(o) {
+  if (o.closeApps && LAUNCH.sel.size) await step(`Closing ${LAUNCH.sel.size} app${LAUNCH.sel.size > 1 ? 's' : ''}`, async () => { const r = must(await near.launchClose([...LAUNCH.sel])); const n = r.filter(x => x.ok).length; LAUNCH.sel.clear(); LAUNCH.apps = null; return n === r.length ? `Closed ${n} app${n > 1 ? 's' : ''}` : `Closed ${n} of ${r.length} apps (some refused)`; });
+  if (o.dns) await step('Clearing DNS cache', async () => must(await near.netFlush()));
+  if (o.windows) await step('Optimizing Windows', async () => { must(await near.winApply()); OPT.scan = null; return 'Windows optimized'; });
+}
+async function boostOpen(pid) {
+  if (LAUNCH.busy) return;
+  const p = [...LAUNCH.running, ...LAUNCH.others].find(x => x.pid === pid), o = lopts();
+  LAUNCH.busy = true; LAUNCH.log = [];
+  await sharedBoost(o);
+  if (o.priority) await step(`Raising priority of ${p.name}`, async () => { must(await near.gameBoost(pid)); return `${p.name} set to High priority`; });
+  if (!LAUNCH.log.length) toast('Every boost step is off. Turn one on first.');
+  await loadRunning(); LAUNCH.busy = false; drawLaunch();
+}
+async function launchGame(game, boost) {
+  if (LAUNCH.busy || !game) return;
   const o = lopts(); LAUNCH.busy = true; LAUNCH.log = [];
-  const rr = () => { if (S.view === 'launch') render(); };
-  const step = async (text, fn) => { const l = { text, state: 'run' }; LAUNCH.log.push(l); rr(); try { const r = await fn(); l.state = r === false ? 'warn' : 'ok'; if (typeof r === 'string') l.text = r; } catch (e) { l.state = 'warn'; l.text = text + ' — ' + e.message; } rr(); };
-  const ok = (r) => { if (!r.ok) throw new Error(r.error); return r.data; };
-  const running = (await near.launchRunning()).data;
+  await loadRunning();
+  const running = LAUNCH.running.some(x => x.gameId === game.id);
   if (boost) {
-    if (o.closeApps && LAUNCH.sel.size) await step(`Closing ${LAUNCH.sel.size} app${LAUNCH.sel.size > 1 ? 's' : ''}`, async () => { const r = ok(await near.launchClose([...LAUNCH.sel])); const n = r.filter(x => x.ok).length; LAUNCH.sel.clear(); LAUNCH.apps = null; return n === r.length ? `Closed ${n} app${n > 1 ? 's' : ''}` : `Closed ${n} of ${r.length} apps (some refused)`; });
-    if (o.dns) await step('Clearing DNS cache', async () => ok(await near.netFlush()));
-    if (o.windows) await step('Optimizing Windows', async () => { ok(await near.winApply()); OPT.scan = null; return 'Windows optimized'; });
-    if (o.optimizer) await step('Applying Fortnite graphics profile', async () => { if (running) throw new Error('Fortnite is already running'); ok(await near.optApply(o.profile, {})); OPT.scan = null; return `Fortnite set to ${o.profile[0].toUpperCase() + o.profile.slice(1)}`; });
-    if (o.macros) await step('Starting macros', async () => { const ids = P.PRESETS.filter(p => S.cfg.presets[p.id].selected).map(p => p.id); if (!ids.length) return 'No presets ticked in Fortnite'; S.live = await near.startPresets([...new Set([...S.live, ...ids])]); return `${ids.length} preset${ids.length > 1 ? 's' : ''} live · ${label(S.cfg.toggleKey || 'F9')} pauses`; });
+    await sharedBoost(o);
+    if (game.fortnite && o.optimizer) await step('Applying Fortnite graphics profile', async () => { if (running) throw new Error('Fortnite is already running'); must(await near.optApply(o.profile, {})); OPT.scan = null; return `Fortnite set to ${o.profile[0].toUpperCase() + o.profile.slice(1)}`; });
+    if (game.fortnite && o.macros) await step('Starting macros', async () => { const ids = P.PRESETS.filter(p => S.cfg.presets[p.id].selected).map(p => p.id); if (!ids.length) return 'No presets ticked in Fortnite'; S.live = await near.startPresets([...new Set([...S.live, ...ids])]); return `${ids.length} preset${ids.length > 1 ? 's' : ''} live · ${label(S.cfg.toggleKey || 'F9')} pauses`; });
   }
-  await step(running ? 'Fortnite is already running' : 'Starting Fortnite', async () => { if (!running) ok(await near.launchStart()); return running ? 'Fortnite is already running' : 'Epic Games Launcher is starting Fortnite'; });
-  if (boost && o.priority) await step('Waiting for Fortnite to raise its priority', async () => { const v = ok(await near.launchBoost()); return v === 'ok' ? 'Fortnite priority set to High' : v === 'denied' ? 'Priority needs NEAR to run as administrator' : v === 'timeout' ? 'Fortnite did not start within 4 minutes' : 'Fortnite was not found'; });
-  LAUNCH.busy = false; rr();
+  const started = await step(`Starting ${game.name}`, async () => { if (running) return `${game.name} is already running`; must(await near.gameLaunch(game.id)); return `${game.name} start requested`; });
+  LAUNCH.busy = false; drawLaunch();
+  if (!started || !boost || !o.priority) return;
+  await step(`Waiting for ${game.name} to raise its priority`, async () => { const r = must(await near.gameBoostWhenRunning(game.id)); if (r === 'timeout') throw new Error('its window was not found within 4 minutes. Use Boost an open game'); return r === 'replaced' ? `Stopped waiting for ${game.name}` : `${game.name} set to High priority`; });
+  await loadRunning(); drawLaunch();
 }
 
 // ================= APPEARANCE =================
@@ -1025,7 +1092,7 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   paintHot();
 }
-function go(view) { cancelCapture(); S_EDIT.on = false; S.view = view; render(); }
+function go(view) { cancelCapture(); S_EDIT.on = false; S.view = view; render(); if (view === 'launch') loadGames(); }
 function paintHot() { $$('#view [data-k]').forEach(el => el.classList.toggle('hot', S.hot.has(el.dataset.k))); }
 
 // ---------- boot ----------

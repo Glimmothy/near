@@ -228,8 +228,7 @@ async function optimiseConnection() {
   return out;
 }
 
-// ---------------- Launch + boost ----------------
-const FN_URI = 'com.epicgames.launcher://apps/fn%3A4fe75bbc5a674f4f9b356b5c90567da5%3AFortnite?action=launch&silent=true';
+// ---------------- Background apps ----------------
 // Background apps people often close before playing. Only the ones that are running are shown, and only ticked ones are closed.
 const HEAVY = { 'chrome.exe': 'Google Chrome', 'msedge.exe': 'Microsoft Edge', 'firefox.exe': 'Firefox', 'opera.exe': 'Opera', 'brave.exe': 'Brave',
   'Spotify.exe': 'Spotify', 'Discord.exe': 'Discord', 'Teams.exe': 'Microsoft Teams', 'ms-teams.exe': 'Microsoft Teams', 'OneDrive.exe': 'OneDrive', 'steamwebhelper.exe': 'Steam (browser)',
@@ -250,17 +249,4 @@ async function closeApps(exes) {
   for (const exe of exes) { if (!HEAVY[exe]) continue; const r = await run('taskkill', ['/IM', exe, '/T'], 10000); out.push({ exe, ok: r.ok }); }
   return out;
 }
-async function raiseWhenRunning(timeoutMs = 240000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeoutMs) {
-    if (await fortniteRunning()) {
-      await new Promise(r => setTimeout(r, 4000)); // let the game finish starting
-      const v = (await ps("$p = Get-Process FortniteClient-Win64-Shipping -ErrorAction SilentlyContinue; if ($p) { try { $p.PriorityClass = 'High'; 'ok' } catch { 'denied' } } else { 'none' }")).out.trim();
-      return v;
-    }
-    await new Promise(r => setTimeout(r, 2500));
-  }
-  return 'timeout';
-}
-
-module.exports = { FN_URI, runningApps, closeApps, raiseWhenRunning, fortniteRunning, scanFortnite, applyFortnite, revertFortnite, scanWindows, applyWindows, revertWindows, usage, pcInfo, REGIONS, pingHost, netInfo, flushDns, optimiseConnection, PROFILES, FN_SETTINGS, getIni, setIni };
+module.exports = { ps, runningApps, closeApps, fortniteRunning, scanFortnite, applyFortnite, revertFortnite, scanWindows, applyWindows, revertWindows, usage, pcInfo, REGIONS, pingHost, netInfo, flushDns, optimiseConnection, PROFILES, FN_SETTINGS, getIni, setIni };

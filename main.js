@@ -1,11 +1,12 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { Worker } = require('worker_threads');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const Presets = require('./engine/presets');
 const Tools = require('./engine/tools');
+const Games = require('./engine/games');
 
 const isWin = process.platform === 'win32';
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked');
@@ -234,7 +235,7 @@ setInterval(() => {
 
 // ---------- IPC ----------
 ipcMain.handle('state', () => ({ cfg, platform: process.platform, live: [...livePresets] }));
-ipcMain.handle('save', (_e, patch) => {
+ipcMain.handle('save', (_e, { customGames, winBackup, ...patch }) => { // those two are only ever set by the main process
   Object.assign(cfg, patch); saveCfg(); rebuildTriggers(); applyPadSettings(); emitRuntime(); return true;
 });
 ipcMain.handle('macros:enable', (_e, on) => { cfg.macrosEnabled = !!on; saveCfg(); rebuildTriggers(); emitRuntime(); return cfg.macrosEnabled; });
@@ -284,9 +285,36 @@ ipcMain.handle('net:optimise', wrap(() => Tools.optimiseConnection()));
 
 ipcMain.handle('launch:apps', wrap(() => Tools.runningApps()));
 ipcMain.handle('launch:close', wrap((exes) => Tools.closeApps(exes)));
-ipcMain.handle('launch:running', wrap(() => Tools.fortniteRunning()));
-ipcMain.handle('launch:start', wrap(async () => { await shell.openExternal(Tools.FN_URI); return true; }));
-ipcMain.handle('launch:boost', wrap(() => Tools.raiseWhenRunning()));
+
+// ---------- games ----------
+async function launchGame(id) {
+  const t = Games.find(id).launch;
+  if (t.uri) await shell.openExternal(t.uri);
+  else if (t.app) execFile('explorer.exe', ['shell:AppsFolder\\' + t.app], () => {}); // explorer's exit code means nothing
+  else if (t.args) await new Promise((res, rej) => { // verbatim: the store wrote this argument string, and no shell is involved
+    const c = spawn(t.exe, [t.args], { cwd: t.cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+    c.once('error', rej); c.once('spawn', () => { c.unref(); res(); });
+  });
+  else { const err = await shell.openPath(t.exe); if (err) throw new Error(err); }
+  return true;
+}
+ipcMain.handle('games:scan', wrap(() => Games.scan(cfg.customGames)));
+ipcMain.handle('games:running', wrap(() => Games.running()));
+ipcMain.handle('games:launch', wrap(launchGame));
+ipcMain.handle('games:boost', wrap((pid) => Games.boost(pid)));
+ipcMain.handle('games:undo', wrap((pid) => Games.undo(pid)));
+ipcMain.handle('games:boostWhenRunning', wrap((id) => Games.boostWhenRunning(id)));
+ipcMain.handle('games:add', wrap(async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Add game', properties: ['openFile'], filters: [{ name: 'Programs', extensions: ['exe'] }] });
+  const exe = r.filePaths[0]; if (r.canceled || !exe) return null;
+  if (!/\.exe$/i.test(exe)) throw new Error('Choose an .exe file');
+  const add = { exe, name: path.basename(exe).slice(0, -4) }, list = cfg.customGames || [];
+  if (!list.some(c => c.exe.toLowerCase() === exe.toLowerCase())) { cfg.customGames = [...list, add]; saveCfg(); }
+  return Games.customGames([add])[0].id;
+}));
+ipcMain.handle('games:remove', wrap((id) => {
+  cfg.customGames = (cfg.customGames || []).filter(c => Games.customGames([c])[0].id !== id); saveCfg(); return true;
+}));
 ipcMain.handle('net:flush', wrap(() => Tools.flushDns()));
 
 // ---------- boot ----------

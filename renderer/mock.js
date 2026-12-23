@@ -8,6 +8,7 @@ if (!window.near) (() => {
   const L = {}; const on = (k) => (fn) => { (L[k] = L[k] || []).push(fn); return () => {}; };
   const emit = (k, d) => (L[k] || []).forEach(f => f(d));
   let live = [];
+  const boosted = new Set();
   setInterval(() => {
     const j = () => Math.random();
     const hz = cfg.sampling - 140 + Math.round(j() * 30);
@@ -47,9 +48,15 @@ if (!window.near) (() => {
     netFlush: async () => ({ ok: true, data: 'DNS cache cleared' }),
     launchApps: async () => ({ ok: true, data: [{ exe: 'chrome.exe', name: 'Google Chrome', mb: 1840, count: 23 }, { exe: 'Discord.exe', name: 'Discord', mb: 420, count: 6 }, { exe: 'Spotify.exe', name: 'Spotify', mb: 310, count: 5 }, { exe: 'OneDrive.exe', name: 'OneDrive', mb: 95, count: 1 }] }),
     launchClose: async (x) => ({ ok: true, data: x.map(exe => ({ exe, ok: true })) }),
-    launchRunning: async () => ({ ok: true, data: false }),
-    launchStart: async () => ({ ok: true, data: true }),
-    launchBoost: async () => { await new Promise(r => setTimeout(r, 1500)); return { ok: true, data: 'ok' }; },
+    gamesScan: async () => ({ ok: true, data: { games: [
+      { id: 'steam:1', store: 'Steam', name: 'Example Racer' }, { id: 'steam:2', store: 'Steam', name: 'Example Strategy' }, { id: 'epic:Fortnite', store: 'Epic Games', name: 'Fortnite', fortnite: true },
+      { id: 'gog:3', store: 'GOG', name: 'Example Quest' }, { id: 'ubisoft:4', store: 'Ubisoft Connect', name: 'Example Stealth' }, { id: 'xbox:5', store: 'Xbox', name: 'Example Flight' }, { id: 'custom:6', store: 'Added by you', name: 'Example Indie', custom: true }], errors: [] } }),
+    gamesRunning: async () => ({ ok: true, data: { games: [{ pid: 101, gameId: 'steam:1', name: 'Example Racer', boosted: boosted.has(101) }], others: [{ pid: 202, name: 'Example window', boosted: boosted.has(202) }] } }),
+    gameLaunch: async () => ({ ok: true, data: true }),
+    gameBoost: async (pid) => { boosted.add(pid); return { ok: true, data: true }; },
+    gameUndo: async (pid) => { boosted.delete(pid); return { ok: true, data: true }; },
+    gameBoostWhenRunning: async () => { await new Promise(r => setTimeout(r, 1500)); return { ok: true, data: 'ok' }; },
+    gameAdd: async () => ({ ok: false, error: 'Preview only' }), gameRemove: async () => ({ ok: false, error: 'Preview only' }),
     win: () => {},
     onStats: on('stats'), onRuntime: on('runtime'), onInput: on('input'), onCaptured: on('captured'), onToast: on('toast')
   };

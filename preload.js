@@ -29,9 +29,14 @@ contextBridge.exposeInMainWorld('near', {
   netOptimise: () => ipcRenderer.invoke('net:optimise'),
   launchApps: () => ipcRenderer.invoke('launch:apps'),
   launchClose: (exes) => ipcRenderer.invoke('launch:close', exes),
-  launchRunning: () => ipcRenderer.invoke('launch:running'),
-  launchStart: () => ipcRenderer.invoke('launch:start'),
-  launchBoost: () => ipcRenderer.invoke('launch:boost'),
+  gamesScan: () => ipcRenderer.invoke('games:scan'),
+  gamesRunning: () => ipcRenderer.invoke('games:running'),
+  gameLaunch: (id) => ipcRenderer.invoke('games:launch', id),
+  gameBoost: (pid) => ipcRenderer.invoke('games:boost', pid),
+  gameUndo: (pid) => ipcRenderer.invoke('games:undo', pid),
+  gameBoostWhenRunning: (id) => ipcRenderer.invoke('games:boostWhenRunning', id),
+  gameAdd: () => ipcRenderer.invoke('games:add'),
+  gameRemove: (id) => ipcRenderer.invoke('games:remove', id),
   netFlush: () => ipcRenderer.invoke('net:flush'),
   onStats: on('stats'), onRuntime: on('runtime'), onInput: on('input'), onCaptured: on('captured'), onToast: on('toast')
 });

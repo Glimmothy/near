@@ -320,7 +320,7 @@ body.custom-bg .card { background: rgba(10, 10, 12, .7); backdrop-filter: blur(1
 body.custom-bg .modal-bg .card { background: rgba(12, 12, 14, .92); }
 
 /* launch */
-.launch-hero { min-height: 300px; background: radial-gradient(700px 320px at 85% 20%, rgba(255,255,255,.08), transparent 70%), linear-gradient(180deg, rgba(20,20,20,.95), rgba(10,10,10,.95)); }
+.launch-hero { min-height: 210px; flex: none; background: radial-gradient(700px 320px at 85% 20%, rgba(255,255,255,.08), transparent 70%), linear-gradient(180deg, rgba(20,20,20,.95), rgba(10,10,10,.95)); }
 .launch-go { height: 48px; padding: 0 28px; font-size: 14px; }
 .llog { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .lrow { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #ddd; }
@@ -331,3 +331,14 @@ body.custom-bg .modal-bg .card { background: rgba(12, 12, 14, .92); }
 .lapp { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .lapp b { display: block; font-weight: 600; font-size: 12.5px; } .lapp small { color: var(--dim); font-size: 11px; }
 .lapp input { width: 16px; height: 16px; accent-color: #fff; }
+.launch-name { font-size: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-bottom: 4px; }
+.launch-side { width: 400px; flex: none; overflow: auto; }
+.launch-side .card { flex: none; }
+.glist { flex: 1; min-height: 0; overflow: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.glist .empty { padding: 14px 0; }
+.grow-row { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-radius: 12px; border: 1px solid transparent; flex: none; }
+.grow-row:hover { background: #151515; }
+.grow-row.cur { background: #1a1a1a; border-color: rgba(255, 255, 255, .3); }
+.gpick { flex: 1; min-width: 0; text-align: left; padding: 9px 14px; border-radius: 12px; }
+.gpick b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpick small { color: var(--dim); font-size: 11px; }

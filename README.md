@@ -7,7 +7,7 @@ Macro and input tool for Windows, built with Electron.
 - **Near speed / Mouse**: live report rates, sampling and repeat-filter settings
 - **Optimizer**: Fortnite graphics profiles and Windows gaming settings, backed up before each change
 - **Ping**: latency, jitter and loss to the AWS regions Fortnite uses
-- **Launch**: closes chosen background apps, applies the settings and starts Fortnite
+- **Launch**: finds installed Steam, Epic Games, GOG, Ubisoft Connect and Xbox games, starts them, and can boost any game that is already open. Add EA and other games by choosing their `.exe` file
 
 `F9` pauses all macros (you can change the key). `F10` stops everything.
 
@@ -15,17 +15,17 @@ Macro and input tool for Windows, built with Electron.
 
 ## Download
 
-1. Download **[NEAR-1.8.2.exe](https://github.com/Glimmothy/near/releases/download/v1.8.2/NEAR-1.8.2.exe)** (107 MB, Windows 10 or 11, x64).
+1. Download **[NEAR-1.9.0.exe](https://github.com/Glimmothy/near/releases/download/v1.9.0/NEAR-1.9.0.exe)** (107 MB, Windows 10 or 11, x64).
 2. Open the file. It is portable, so there is nothing to install.
 3. The app is not code-signed, so Windows SmartScreen may show a warning. If you trust this download, choose **More info**, then **Run anyway**.
 
 To check the file first, run this in PowerShell from your Downloads folder:
 
 ```powershell
-Get-FileHash .\NEAR-1.8.2.exe
+Get-FileHash .\NEAR-1.9.0.exe
 ```
 
-The SHA256 should be `bb419cb2479fcc0f7e72eadfebabb9d619b0bf3f990e8f91d3562aeb653d722a`.
+The SHA256 should be `38f4a05009ee18a567d7780828fd520e87690a631ffd4d0afec8c1266094237c`.
 
 All versions are on the [Releases page](https://github.com/Glimmothy/near/releases).
 

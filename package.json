@@ -1,7 +1,7 @@
 {
   "name": "near",
   "productName": "NEAR",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "private": true,
   "description": "NEAR – macro & input tool",
   "author": "NEAR",
